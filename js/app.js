@@ -22,7 +22,7 @@ import { dockDashboard } from './views/docks.js?v=20261117-docks-detail-2';
 import { planVsReal } from './views/planVsReal.js?v=20261117-plan-paste-1';
 import { huGoalView } from './views/huGoal.js';
 import { masterUI } from './views/config.js';
-import { monitorEvento } from './views/monitor.js?v=20261209-event-spr-speed-1';
+import { monitorEvento } from './views/monitor.js?v=20261209-event-spr-speed-2';
 
 // ── UI ──
 import { injectUI } from './ui/injectUI.js';
