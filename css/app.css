@@ -864,3 +864,11 @@ th,td,th:first-child,td:first-child{text-align:center;padding:5px 6px}
 .mon-overlay .mon-site-speed-values .mon-bad{color:#c52e2e!important}
 .mon-overlay .mon-site-speed-warning{text-align:center;color:#a85a12;background:#fff7e5;padding:4px;font-size:10px}
 @media(max-width:680px){.mon-overlay .mon-site-speed-title small{display:block;margin:2px 0 0}.mon-overlay .mon-site-speed-values strong{font-size:18px}}
+
+/* Monitor Evento: siete indicadores independientes por site */
+.mon-overlay .mon-site-metrics{grid-template-columns:repeat(7,minmax(0,1fr))}
+.mon-overlay .mon-site-metric:nth-child(6),.mon-overlay .mon-site-metric:nth-child(7){border-top-color:#1379b6}
+.mon-overlay .mon-site-metric-label{overflow-wrap:anywhere;font-size:10px}
+.mon-overlay .mon-site-metric-value{font-size:clamp(18px,1.45vw,27px)}
+@media(max-width:1350px){.mon-overlay .mon-site-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:750px){.mon-overlay .mon-site-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
