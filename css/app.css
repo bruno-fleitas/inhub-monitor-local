@@ -734,3 +734,12 @@ th,td,th:first-child,td:first-child{text-align:center;padding:5px 6px}
 .dock-detail:focus-within .dock-tooltip,.dock-user-trigger:hover .dock-tooltip{display:block}
 .dock-detail .dock-export{display:block;width:100%;margin-top:6px;background:#edf4fb;color:#17558b;border:1px solid #c6d9ec;border-radius:7px;padding:7px 4px;font-weight:700}
 .dock-detail .dock-export:hover{background:#d9eaf9}
+
+/* Edición manual del Inhub; aislada de tablas y cálculos HU */
+.inhub-manual-panel{margin:12px 0 8px;padding:12px 14px;border:1px solid #42638f;border-radius:10px;background:#14233c;color:#e8f0ff}
+.inhub-manual-panel>strong{display:block;margin-bottom:9px;color:#fff;font-size:13px}
+.inhub-manual-controls{display:flex;align-items:end;flex-wrap:wrap;gap:9px;margin-bottom:8px}
+.inhub-manual-controls label{display:flex;flex-direction:column;gap:5px;color:#bcd0eb;font-size:11px;font-weight:700}
+.inhub-manual-panel .inhub-manual-input{width:154px;max-width:100%;padding:7px 10px;border:1px solid #59789d;border-radius:6px;background:#fff;color:#132a45;font-size:14px;font-weight:700}
+.inhub-manual-panel small{display:block;color:#b7c9e1;font-size:11px;line-height:1.55}
+.inhub-manual-panel button{padding:8px 12px;white-space:nowrap}
