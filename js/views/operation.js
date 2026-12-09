@@ -3,7 +3,7 @@ import { nf, pf, pct } from '../core/formatters.js';
 import { state, names } from '../core/state.js';
 import { huConfig } from '../core/config.js';
 import { hoursUntil } from '../core/time.js';
-import { inhubSource, inhubStats } from '../domain/inhubManual.js?v=20261209-fos-manual-1';
+import { inhubSource, inhubStats } from '../domain/inhubManual.js?v=20261209-inhub-reset-2';
 import { cut, cuts } from '../domain/arrivals.js';
 
 export function speedPanel(site) {
