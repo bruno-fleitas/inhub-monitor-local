@@ -6,7 +6,7 @@ import { state } from '../core/state.js';
 import { huSeparateAir, huCptRows, huActiveUsers } from '../domain/tms.js';
 import { masters, huConfig } from '../core/config.js';
 import { hoursUntil } from '../core/time.js';
-import { inhubStats } from '../domain/inhubManual.js?v=20261209-fos-manual-1';
+import { inhubStats } from '../domain/inhubManual.js?v=20261209-inhub-reset-2';
 
 /*--------- AGGREGATE ---------*/
 
