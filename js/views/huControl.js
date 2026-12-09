@@ -174,7 +174,7 @@ export function huControl() {
   });
   document.querySelectorAll('[data-inhub-manual-save]').forEach(btn=>btn.onclick=()=>{
     const site=btn.dataset.inhubManualSave,box=btn.closest('.inhub-manual-panel');
-    const val=field=>{const raw=box.querySelector('[data-manual-field="'+field+'"]').value.trim();if(!raw)return null;if(!/^\\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))throw Error('Ingresá una cantidad entera sin separadores.');return Number(raw)};
+    const val=field=>{const raw=box.querySelector('[data-manual-field="'+field+'"]').value.trim();if(!raw)return null;if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))throw Error('Ingresá una cantidad entera sin separadores.');return Number(raw)};
     try{setManual(site,inhubStart(site),val('total'),val('hour'));renderAll()}catch(e){alert(e.message)}
   });
   document.querySelectorAll('[data-inhub-manual-reset]').forEach(btn=>btn.onclick=()=>{const site=btn.dataset.inhubManualReset;clearManual(site,inhubStart(site));renderAll()});
