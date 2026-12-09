@@ -9,7 +9,7 @@ import {
   huCptRows, huActiveUsers, huSeparateAir, huPct, huTone,
   huCptTracking, dotTarget, dotData, dotExport, dotVisibleRows
 } from '../domain/tms.js';
-import { huInhubMini } from './operation.js?v=20261209-fos-manual-1';
+import { huInhubMini } from './operation.js?v=20261209-inhub-label-2';
 
 /*--------- MODAL DE USUARIOS ---------*/
 
