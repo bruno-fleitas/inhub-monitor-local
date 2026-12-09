@@ -358,8 +358,8 @@ function openMonitor(d) {
             ${metric('PROYECTADO',sd.fc>0?num(sd.fc):'—',sd.fc>0?'100,00% del proyectado':'Sin proyectado')}
             ${metric('TOTAL DESCARGADO',hasTms?num(sd.totalConPost):'—',hasTms?percentage(sd.totalConPost,sd.fc)+' del proyectado':'Sin TMS')}
             ${metric('TOTAL ARRIBADO',num(arrived),percentage(arrived,sd.fc)+' del proyectado',arrived!==null?'Desde '+String(arrivalStart).padStart(2,'0')+':00':'Sin registros de arribo')}
-            ${metric('VOLUMINOSO · CON BIGGER Y SUPERBIGGER',hasTms?num(sd.vol):'—',hasTms?percentage(sd.vol,sd.totalConPost)+' del descargado':'Sin TMS')}
-            ${metric('VOLUMINOSO · SIN BIGGER NI SUPERBIGGER',hasTms?num(volPure):'—',hasTms?percentage(volPure,sd.totalConPost)+' del descargado':'Sin TMS')}
+            ${metric('VOLUMINOSO · CON BIGGER Y SUPERBIGGER',hasTms?percentage(sd.vol,sd.totalConPost):'—',hasTms?num(sd.vol)+' piezas':'Sin TMS')}
+            ${metric('VOLUMINOSO · SIN BIGGER NI SUPERBIGGER',hasTms?percentage(volPure,sd.totalConPost):'—',hasTms?num(volPure)+' piezas':'Sin TMS')}
           </div>
           <div class="mon-site-body">
             <div class="mon-card mon-card-bars">
