@@ -10,7 +10,7 @@ import { inhubStats } from '../domain/inhubManual.js?v=20261209-inhub-reset-2';
 
 /*--------- AGGREGATE ---------*/
 
-function aggregate() {
+function aggregate(siteFilter = null) {
   let totalConPost = 0, vol = 0, big = 0, sb = 0;
   let huEtiquetado = 0, huAbierto = 0, huCerrado = 0, huPendiente = 0;
   let meliEtiquetado = 0, meliAbierto = 0, meliCerrado = 0, meliPendiente = 0;
@@ -24,6 +24,7 @@ function aggregate() {
   const start = state.config.curveStart || 9;
 
   for (const site of ['soldati', 'echeverria']) {
+    if (siteFilter && site !== siteFilter) continue;
     const d = state.sites[site];
     const t = d.tms, a = d.arrivals, r = d.registros;
     const siteFc = Number(document.getElementById(site === 'soldati' ? 'fcS' : 'fcE')?.value) || 0;
@@ -328,47 +329,42 @@ function openMonitor(d) {
       Última actualización · <strong>${clock}</strong>
     </div>
 
-    <!-- BODY: grilla 2x2 exacta igual al original -->
-    <div class="mon-body">
-
-      <!-- [1,1] Barras -->
-      <div class="mon-card mon-card-bars">
-        ${bars(d.veh)}
-      </div>
-
-      <!-- [1,2] Bigcards lado a lado -->
-      <div class="mon-bigrow">
-        <div class="mon-card mon-bigcard">
-          <div class="mon-big-lbl">SHP EN HU GENERAL SIN MELI AIR</div>
-          <div class="mon-big-val">${nf.format(huSHP)}</div>
-        </div>
-        <div class="mon-card mon-bigcard">
-          <div class="mon-big-lbl">% AVANCE HU SIN MELI AIR</div>
-          <div class="mon-big-val ${d.huAvance >= 65 ? 'mon-ok' : 'mon-bad'}">${pf.format(d.huAvance)} %</div>
-        </div>
-      </div>
-
-      <!-- [2,1] Tabla cortes -->
-      <div class="mon-card mon-card-table">
-        <table class="mon-tbl">
-          <thead><tr><th>Corte</th><th>Paquetes Pre</th><th>% Paquetes Pre</th></tr></thead>
-          <tbody>${cutRows(d.pkgByHour, d.start, d.totalConPost, d.fc)}</tbody>
-        </table>
-      </div>
-
-      <!-- [2,2] Tabla CPT -->
-      <div class="mon-card mon-card-table">
-        <table class="mon-tbl">
-          <thead>
-            <tr>
-              <th>Tipo CPT</th><th>Total desc. CPT</th><th>SHP en HU</th>
-              <th>Pendiente HU</th><th>% Avance HU CPT</th>
-            </tr>
-          </thead>
-          <tbody>${buildCptTable(d)}</tbody>
-        </table>
-      </div>
-
+    <!-- PANEL COMPLETO INDEPENDIENTE POR SITE -->
+    <div class="mon-site-stack">
+      ${['soldati','echeverria'].map(site => {
+        const sd=aggregate(site);
+        const hasTms=!!state.sites[site].tms;
+        const hasED=!!state.sites[site].registros?.byHour;
+        const hasVehicles=sd.veh.total>0;
+        const name=site==='soldati'?'SOLDATI':'ESTEBAN ECHEVERRÍA';
+        return `<section class="mon-site-section" aria-label="Detalle de ${name}">
+          <h3 class="mon-site-title">${name} <small>· Control operativo por site</small></h3>
+          <div class="mon-site-body">
+            <div class="mon-card mon-card-bars">
+              <div class="mon-part-title">DISTRIBUCIÓN DE VEHÍCULOS</div>
+              ${hasVehicles?bars(sd.veh):'<div class="mon-no-data">Sin datos de vehículos</div>'}
+            </div>
+            <div class="mon-bigrow">
+              <div class="mon-card mon-bigcard">
+                <div class="mon-big-lbl">SHP EN HU · SIN MELI AIR</div>
+                <div class="mon-big-val">${hasTms?nf.format(sd.huAbierto+sd.huCerrado):'—'}</div>
+              </div>
+              <div class="mon-card mon-bigcard">
+                <div class="mon-big-lbl">% AVANCE HU · SIN MELI AIR</div>
+                <div class="mon-big-val ${sd.huAvance>=65?'mon-ok':'mon-bad'}">${hasTms?pf.format(sd.huAvance)+' %':'—'}</div>
+              </div>
+            </div>
+            <div class="mon-card mon-card-table">
+              <div class="mon-part-title">PAQUETES POR CORTE · PRE</div>
+              ${hasED?`<table class="mon-tbl"><thead><tr><th>Corte</th><th>Paquetes Pre</th><th>% Proyectado</th></tr></thead><tbody>${cutRows(sd.pkgByHour,sd.start,sd.totalConPost,sd.fc)}</tbody></table>`:'<div class="mon-no-data">Sin registro ED para cortes</div>'}
+            </div>
+            <div class="mon-card mon-card-table">
+              <div class="mon-part-title">CONTROL HU · CPT</div>
+              ${hasTms?`<table class="mon-tbl"><thead><tr><th>Tipo CPT</th><th>Descargado</th><th>SHP en HU</th><th>Pend. HU</th><th>% Avance</th></tr></thead><tbody>${buildCptTable(sd)}</tbody></table>`:'<div class="mon-no-data">Sin TMS para Control HU</div>'}
+            </div>
+          </div>
+        </section>`;
+      }).join('')}
     </div>
   </div>`;
 
