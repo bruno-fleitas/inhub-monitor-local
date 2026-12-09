@@ -30,19 +30,10 @@ import { injectUI } from './ui/injectUI.js';
 import { initNav } from './ui/nav.js';
 import { initFileBindings } from './ui/fileBindings.js';
 
-function bindInhubManual(){
- document.querySelectorAll('[data-inhub-manual-save]').forEach(btn=>btn.onclick=()=>{
-  const site=btn.dataset.inhubManualSave,box=btn.closest('.inhub-manual-panel');
-  const val=field=>{const raw=box.querySelector('[data-manual-field="'+field+'"]').value.trim();if(!raw)return null;if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))throw Error('Ingresá una cantidad entera sin separadores.');return Number(raw)};
-  try{const total=val('total'),hour=val('hour');setManual(site,inhubStart(site),total,hour);renderAll()}catch(e){alert(e.message)}
- });
- document.querySelectorAll('[data-inhub-manual-reset]').forEach(btn=>btn.onclick=()=>{clearManual(btn.dataset.inhubManualReset,inhubStart(btn.dataset.inhubManualReset));renderAll()});
-}
 function renderAll() {
   summary();
   operation();
   huControl();
-  bindInhubManual();
   curves();
   huGoalView();
   planVsReal();
