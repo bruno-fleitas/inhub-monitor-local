@@ -414,6 +414,18 @@ function openMonitor(d) {
       // Actualizar display
       fcDisplay.textContent = nf.format(fcOverride);
       fcPct.textContent = `${pf.format(pct(d.totalConPost, fcOverride))}% del proy.`;
+      const refreshed = aggregate();
+      const realEl = _modal.querySelector('.mon-speed-box:nth-child(1) strong');
+      const reqEl = _modal.querySelector('.mon-speed-box:nth-child(2) strong');
+      const diffEl = _modal.querySelector('.mon-speed-diff strong');
+      const diffCard = _modal.querySelector('.mon-speed-diff');
+      if (realEl) realEl.innerHTML = (refreshed.realSpeed === null ? '—' : nf.format(Math.round(refreshed.realSpeed))) + ' <small>pza/h</small>';
+      if (reqEl) reqEl.innerHTML = (refreshed.requiredSpeed === null ? '—' : nf.format(Math.ceil(refreshed.requiredSpeed))) + ' <small>pza/h</small>';
+      if (diffEl) diffEl.innerHTML = (refreshed.speedGap === null ? '—' : (refreshed.speedGap > 0 ? '+' : '') + nf.format(Math.round(refreshed.speedGap))) + ' <small>pza/h</small>';
+      if (diffCard) {
+        diffCard.classList.toggle('mon-diff-positive', refreshed.speedGap !== null && refreshed.speedGap >= 0);
+        diffCard.classList.toggle('mon-diff-negative', refreshed.speedGap !== null && refreshed.speedGap < 0);
+      }
     }
     closeFcEdit();
   }
