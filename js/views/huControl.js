@@ -8,7 +8,7 @@ import {
   huCptRows, huActiveUsers, huSeparateAir, huPct, huTone,
   huCptTracking, dotTarget, dotData, dotExport, dotVisibleRows
 } from '../domain/tms.js';
-import { huInhubMini } from './operation.js?v=20261112-hu-speed-gap-1';
+import { huInhubMini } from './operation.js?v=20261209-fos-manual-1';
 
 /*--------- MODAL DE USUARIOS ---------*/
 
@@ -150,7 +150,7 @@ export function huControl() {
   for (const [site, id] of [['soldati', 'huViewSoldati'], ['echeverria', 'huViewEcheverria']]) {
     const t = state.sites[site].tms;
     const target = $(id); if (!target) { console.warn('Control HU: contenedor no encontrado:', id); continue; }
-    target.innerHTML = t?.hu ? huDashboard(site, t) : '<div class="card empty">Procesá el TMS de ' + names[site] + ' para ver su Control HU.</div>';
+    target.innerHTML = t?.hu ? huDashboard(site, t) : state.sites[site].fosInhub ? '<section class="hu-dashboard"><div class="hu-head"><h2>' + names[site] + ' · Inhub FOS</h2></div><p class="hu-note">Archivo FOS: Inhub y velocidad disponibles. Control HU, CPT HU, usuarios, DOT y mix no se pueden reconstruir desde este archivo.</p><div class="hu-head-actions"><label>Inicio Inhub<select data-inhubstart="' + site + '">' + Array.from({length:24},(_,h)=>'<option value="'+h+'" '+(h===(huConfig(site).inhubStartHour??0)?'selected':'')+'>'+String(h).padStart(2,'0')+':00</option>').join('') + '</select></label><button class="smallbtn primary" data-inhubapply="'+site+'">Aplicar Inhub</button></div>' + huInhubMini(site) + '</section>' : '<div class="card empty">Procesá el TMS de ' + names[site] + ' para ver su Control HU.</div>';
   }
   bindHuControls();
   document.querySelectorAll('[data-arrival-apply]').forEach(b => b.onclick = () => { const site = b.dataset.arrivalApply, sel = document.querySelector('[data-arrival-start="' + site + '"]'); if (!sel) return; huConfig(site).arrivalStartHour = Number(sel.value); huControl(); });
