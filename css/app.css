@@ -743,3 +743,21 @@ th,td,th:first-child,td:first-child{text-align:center;padding:5px 6px}
 .inhub-manual-panel .inhub-manual-input{width:154px;max-width:100%;padding:7px 10px;border:1px solid #59789d;border-radius:6px;background:#fff;color:#132a45;font-size:14px;font-weight:700}
 .inhub-manual-panel small{display:block;color:#b7c9e1;font-size:11px;line-height:1.55}
 .inhub-manual-panel button{padding:8px 12px;white-space:nowrap}
+
+/* Monitor Evento: SPR voluminoso y control de velocidad, sin afectar otras vistas */
+.mon-overlay .mon-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.mon-overlay .mon-kpi-vol-spr{border-top-color:#0d93b7}
+.mon-overlay .mon-kpi-vol-spr .mon-kpi-lbl{white-space:normal;min-height:24px;line-height:1.35}
+.mon-overlay .mon-speed-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px 16px 0}
+.mon-overlay .mon-speed-box{background:#fff;border:1px solid #c8d8ec;border-top:4px solid #0066cc;border-radius:10px;box-shadow:0 3px 10px #0066cc16;padding:14px 16px;text-align:center}
+.mon-overlay .mon-speed-box>span{display:block;color:#426581;font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+.mon-overlay .mon-speed-box strong{display:block;color:#102c50;font-size:clamp(25px,2.5vw,38px);line-height:1.3;font-variant-numeric:tabular-nums}
+.mon-overlay .mon-speed-box strong small{font-size:13px;font-weight:700;color:inherit}
+.mon-overlay .mon-speed-diff.mon-diff-positive{border-top-color:#159447;background:#effaf2}
+.mon-overlay .mon-speed-diff.mon-diff-positive strong{color:#12763b}
+.mon-overlay .mon-speed-diff.mon-diff-negative{border-top-color:#cf3131;background:#fff1f1}
+.mon-overlay .mon-speed-diff.mon-diff-negative strong{color:#bd2626}
+.mon-overlay .mon-speed-note{grid-column:1/-1;color:#54718a;font-size:11px;line-height:1.4;margin:0 0 2px;text-align:center}
+@media(max-width:1300px){.mon-overlay .mon-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1000px){.mon-overlay .mon-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.mon-overlay .mon-speed-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.mon-overlay .mon-speed-note{grid-column:1/-1}}
+@media(max-width:650px){.mon-overlay .mon-speed-strip{grid-template-columns:1fr}.mon-overlay .mon-speed-note{grid-column:1}.mon-overlay .mon-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
