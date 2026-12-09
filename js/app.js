@@ -11,8 +11,8 @@ import { getSession, login, logout, applyRoleFilter } from './core/auth.js';
 
 // ── Views ──
 import { summary } from './views/summary.js';
-import { operation } from './views/operation.js?v=20261209-fos-manual-1';
-import { huControl, setRenderAll as setHuRenderAll, setRunT } from './views/huControl.js?v=20261209-inhub-label-2';
+import { operation } from './views/operation.js?v=20261209-inhub-reset-2';
+import { huControl, setRenderAll as setHuRenderAll, setRunT } from './views/huControl.js?v=20261209-inhub-reset-2';
 import { curves } from './views/curves.js?v=20261209-fos-manual-1';
 import { mix } from './views/mix.js?v=20261113-mix-totals-1';
 import { subca } from './views/subca.js';
@@ -23,7 +23,7 @@ import { dockDashboard } from './views/docks.js?v=20261117-docks-detail-2';
 import { planVsReal } from './views/planVsReal.js?v=20261117-plan-paste-1';
 import { huGoalView } from './views/huGoal.js';
 import { masterUI } from './views/config.js';
-import { monitorEvento } from './views/monitor.js?v=20261209-event-spr-speed-2';
+import { monitorEvento } from './views/monitor.js?v=20261209-inhub-reset-2';
 
 // ── UI ──
 import { injectUI } from './ui/injectUI.js';
