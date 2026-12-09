@@ -339,6 +339,8 @@ function openMonitor(d) {
             ${metric('TOTAL ARRIBADO',num(arrived),percentage(arrived,sd.fc)+' del proyectado',arrived!==null?'Desde '+String(arrivalStart).padStart(2,'0')+':00':'Sin registros de arribo')}
             ${metric('VOLUMINOSO · CON BIGGER Y SUPERBIGGER',hasTms?percentage(sd.vol,sd.totalConPost):'—',hasTms?num(sd.vol)+' piezas':'Sin TMS')}
             ${metric('VOLUMINOSO · SIN BIGGER NI SUPERBIGGER',hasTms?percentage(volPure,sd.totalConPost):'—',hasTms?num(volPure)+' piezas':'Sin TMS')}
+            ${metric('BIGGER',hasTms?num(sd.big):'—',hasTms?percentage(sd.big,sd.totalConPost)+' del descargado':'Sin TMS')}
+            ${metric('SUPERBIGGER',hasTms?num(sd.sb):'—',hasTms?percentage(sd.sb,sd.totalConPost)+' del descargado':'Sin TMS')}
           </div>
           ${(() => {
             const x=d.siteSpeeds.find(item=>item.site===site);
