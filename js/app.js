@@ -3,17 +3,16 @@ import { state, dotExclusions } from './core/state.js';
 import { $ } from './core/dom.js';
 import { nf } from './core/formatters.js';
 import { initMasters } from './core/config.js';
-import { setManual, clearManual, inhubStart } from './domain/inhubManual.js?v=20261209-fos-manual-1';
-import { runT, runInhubFile, runA, runR, runL, progress, status, jready } from './core/workers.js?v=20261111-tms-1';
+import { runT, runInhubFile, runA, runR, runL, progress, status, jready } from './core/workers.js?v=20261209-fos-manual-1';
 import { getSession, login, logout, applyRoleFilter } from './core/auth.js';
 
 // ── Domain (re-export for views that need lazy injection) ──
 
 // ── Views ──
 import { summary } from './views/summary.js';
-import { operation } from './views/operation.js?v=20261112-hu-speed-gap-1';
-import { huControl, setRenderAll as setHuRenderAll, setRunT } from './views/huControl.js?v=20261117-cpt-detail-only-1';
-import { curves } from './views/curves.js?v=20261117-spr-compact-1';
+import { operation } from './views/operation.js?v=20261209-fos-manual-1';
+import { huControl, setRenderAll as setHuRenderAll, setRunT } from './views/huControl.js?v=20261209-fos-manual-1';
+import { curves } from './views/curves.js?v=20261209-fos-manual-1';
 import { mix } from './views/mix.js?v=20261113-mix-totals-1';
 import { subca } from './views/subca.js';
 import { jornales, runJ, setRenderAll as setJorRenderAll } from './views/jornales.js';
