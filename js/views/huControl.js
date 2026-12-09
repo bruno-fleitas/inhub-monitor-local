@@ -1,7 +1,7 @@
 import { $ } from '../core/dom.js';
 import { nf, pf, pct, esc, huPercent2 } from '../core/formatters.js';
 import { state, names, dotExclusions } from '../core/state.js';
-import { onceWorker } from '../core/workers.js?v=20261111-tms-1';
+import { onceWorker } from '../core/workers.js?v=20261209-fos-manual-1';
 import { huConfig } from '../core/config.js';
 import { setManual, clearManual, inhubStart } from '../domain/inhubManual.js?v=20261209-fos-manual-1';
 import { hoursToTarget, fmtDuration } from '../core/time.js';
