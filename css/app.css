@@ -839,3 +839,14 @@ th,td,th:first-child,td:first-child{text-align:center;padding:5px 6px}
 .mon-overlay .mon-no-data{display:flex;align-items:center;justify-content:center;min-height:75px;color:#61758c;font-size:12px;font-weight:650;background:#fafcff}
 @media(max-width:1100px){.mon-overlay .mon-site-body{grid-template-columns:1fr 1fr}}
 @media(max-width:680px){.mon-overlay .mon-site-body{grid-template-columns:1fr}.mon-overlay .mon-site-title{font-size:14px}}
+
+/* Monitor Evento: KPIs por site, compactos, cantidad y porcentaje legibles */
+.mon-overlay .mon-site-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;padding:7px 7px 0}
+.mon-overlay .mon-site-metric{min-width:0;background:#fff;border:1px solid #c5d8ed;border-top:3px solid #1779ba;border-radius:7px;padding:8px 7px;text-align:center;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.mon-overlay .mon-site-metric:nth-child(4),.mon-overlay .mon-site-metric:nth-child(5){border-top-color:#e78a22}
+.mon-overlay .mon-site-metric-label{font-size:10px;line-height:1.25;color:#315b7e;font-weight:900;min-height:25px;display:flex;align-items:center;justify-content:center}
+.mon-overlay .mon-site-metric-value{font-size:clamp(19px,1.65vw,28px);font-variant-numeric:tabular-nums;font-weight:950;line-height:1.05;color:#112e54}
+.mon-overlay .mon-site-metric-pct{font-size:13px;line-height:1.2;font-weight:850;color:#15649d;font-variant-numeric:tabular-nums}
+.mon-overlay .mon-site-metric small{font-size:10px;color:#627d94;line-height:1.2}
+@media(max-width:1100px){.mon-overlay .mon-site-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){.mon-overlay .mon-site-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.mon-overlay .mon-site-metric-label{min-height:24px}}
