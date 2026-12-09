@@ -67,7 +67,7 @@ export function huInhubMini(site) {
     '<div class="hu-inhub-time">Últ. actualización <b>'+clock+'</b></div><table class="hu-table compact"><tr><th>Indicador</th><th>Piezas</th><th>% proy.</th></tr>'+
     row('Proyectado',fc||null,fc?'100,0%':'—')+
     row('Arribado',arrived,percentage(arrived))+
-    row('Bipeado Inhub ('+sourceLabel+')',bipeado,percentage(bipeado))+
+    row('Bipeado Inhub',bipeado,percentage(bipeado))+
     row('Arribado − Bipeado',arrived!==null&&bipeado!==null?arrived-bipeado:null,arrived!==null&&bipeado!==null?percentage(arrived-bipeado):'—')+
     row('Descarga x hora necesaria (hasta '+target+')',Number.isFinite(hourly)?hourly:null,Number.isFinite(hourly)?percentage(hourly):'—')+
     row('Proyectado − Bipeado',fc&&bipeado!==null?fc-bipeado:null,fc&&bipeado!==null?percentage(fc-bipeado):'—')+
