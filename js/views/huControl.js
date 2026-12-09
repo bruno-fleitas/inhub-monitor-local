@@ -3,6 +3,7 @@ import { nf, pf, pct, esc, huPercent2 } from '../core/formatters.js';
 import { state, names, dotExclusions } from '../core/state.js';
 import { onceWorker } from '../core/workers.js?v=20261111-tms-1';
 import { huConfig } from '../core/config.js';
+import { setManual, clearManual, inhubStart } from '../domain/inhubManual.js?v=20261209-fos-manual-1';
 import { hoursToTarget, fmtDuration } from '../core/time.js';
 import {
   huCptRows, huActiveUsers, huSeparateAir, huPct, huTone,
@@ -171,6 +172,12 @@ export function huControl() {
     try { state.sites[site].tms = await runT(site); renderAll(); }
     catch (e) { alert('Error al aplicar corte: ' + e.message); b.disabled = false; b.textContent = clear ? 'Limpiar corte' : 'Aplicar corte'; }
   });
+  document.querySelectorAll('[data-inhub-manual-save]').forEach(btn=>btn.onclick=()=>{
+    const site=btn.dataset.inhubManualSave,box=btn.closest('.inhub-manual-panel');
+    const val=field=>{const raw=box.querySelector('[data-manual-field="'+field+'"]').value.trim();if(!raw)return null;if(!/^\\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))throw Error('Ingresá una cantidad entera sin separadores.');return Number(raw)};
+    try{setManual(site,inhubStart(site),val('total'),val('hour'));renderAll()}catch(e){alert(e.message)}
+  });
+  document.querySelectorAll('[data-inhub-manual-reset]').forEach(btn=>btn.onclick=()=>{const site=btn.dataset.inhubManualReset;clearManual(site,inhubStart(site));renderAll()});
   bindCptExports();
   bindHuUserClicks();
   bindDotControls();
