@@ -6,11 +6,12 @@ export function summary() {
   let h = '<div class="summary-sites">', any = false;
   for (const site of ['soldati', 'echeverria']) {
     const d = state.sites[site], t = d.tms, lab = d.files.labelless ? (t?.labelless || d.labellessStandalone) : null;
-    if (!t && !d.arrivals && !d.jornalesResult && !d.registros && !lab) continue;
+    if (!t && !d.fosInhub && !d.arrivals && !d.jornalesResult && !d.registros && !lab) continue;
     any = true;
     const fc = Number($(site === 'soldati' ? 'fcS' : 'fcE').value) || 0;
     const pure = t ? Math.max(0, t.vol - t.big - t.sb) : 0, base = t ? Math.max(0, t.totalConPost - t.big - t.sb) : 0;
     h += `<section class="site-summary"><h2>${names[site]}</h2><div class="site-kpis">
+      ${d.fosInhub && !t ? `<div class="kpi"><span>Inhub FOS · shipments</span><b>${nf.format(d.fosInhub.totalConPost)}</b><small>Sin datos HU, peso ni dársena</small></div>` : ''}
       ${t ? `
       <div class="kpi"><span>Proyectado 09:00</span><b>${fc ? nf.format(fc) : '-'}</b></div>
       <div class="kpi"><span>Inhub c/Post</span><b>${nf.format(t.totalConPost)}</b></div>
