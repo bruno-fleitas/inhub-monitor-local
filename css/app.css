@@ -850,3 +850,17 @@ th,td,th:first-child,td:first-child{text-align:center;padding:5px 6px}
 .mon-overlay .mon-site-metric small{font-size:10px;color:#627d94;line-height:1.2}
 @media(max-width:1100px){.mon-overlay .mon-site-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){.mon-overlay .mon-site-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.mon-overlay .mon-site-metric-label{min-height:24px}}
+
+/* Evento: velocidad propia de cada site debajo de sus indicadores */
+.mon-overlay .mon-site-speed{margin:7px 7px 0;background:#fff;border:1px solid #bad4eb;border-radius:7px;overflow:hidden}
+.mon-overlay .mon-site-speed-title{background:#dcebf9;color:#164c76;text-align:center;font-weight:900;font-size:12px;padding:6px 8px}
+.mon-overlay .mon-site-speed-title small{font-size:10px;font-weight:600;margin-left:8px;color:#466c8b}
+.mon-overlay .mon-site-speed-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+.mon-overlay .mon-site-speed-values>div{min-width:0;display:flex;flex-direction:column;gap:4px;align-items:center;padding:7px 8px;text-align:center}
+.mon-overlay .mon-site-speed-values>div+div{border-left:1px solid #e2ebf5}
+.mon-overlay .mon-site-speed-values span{font-size:11px;color:#375c7c;font-weight:800;text-transform:uppercase}
+.mon-overlay .mon-site-speed-values strong{font-size:clamp(18px,1.8vw,29px);line-height:1.12;font-variant-numeric:tabular-nums;color:#112e54;font-weight:950}
+.mon-overlay .mon-site-speed-values .mon-ok{color:#128347!important}
+.mon-overlay .mon-site-speed-values .mon-bad{color:#c52e2e!important}
+.mon-overlay .mon-site-speed-warning{text-align:center;color:#a85a12;background:#fff7e5;padding:4px;font-size:10px}
+@media(max-width:680px){.mon-overlay .mon-site-speed-title small{display:block;margin:2px 0 0}.mon-overlay .mon-site-speed-values strong{font-size:18px}}
