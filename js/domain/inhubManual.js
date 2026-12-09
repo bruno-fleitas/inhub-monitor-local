@@ -6,9 +6,9 @@ export const inhubSource=site=>state.sites[site].tms||state.sites[site].fosInhub
 export const inhubStart=site=>Math.max(0,Math.min(23,Number(huConfig(site).inhubStartHour??0)));
 const key=(site,start)=>'inhub_manual_v1_'+site+'_'+(state.config.analysisDate||'sin_fecha')+'_'+start;
 export function getManual(site,start=inhubStart(site)){
- try { const x=JSON.parse(localStorage.getItem(key(site,start))||'null');if(!x)return {};
+ try { const x=JSON.parse(localStorage.getItem(key(site,start))||'null');if(!x)return {total:null,hour:null};
    return {total:Number.isSafeInteger(x.total)&&x.total>=0?x.total:null,hour:Number.isSafeInteger(x.hour)&&x.hour>=0?x.hour:null};
- } catch {return {}}
+ } catch {return {total:null,hour:null}}
 }
 export function setManual(site,start,total,hour){
  const valid=x=>x===null||(Number.isSafeInteger(x)&&x>=0);
