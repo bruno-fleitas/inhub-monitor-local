@@ -3,7 +3,8 @@ import { state, dotExclusions } from './core/state.js';
 import { $ } from './core/dom.js';
 import { nf } from './core/formatters.js';
 import { initMasters } from './core/config.js';
-import { runT, runA, runR, runL, progress, status, jready } from './core/workers.js?v=20261111-tms-1';
+import { setManual, clearManual, inhubStart } from './domain/inhubManual.js?v=20261209-fos-manual-1';
+import { runT, runInhubFile, runA, runR, runL, progress, status, jready } from './core/workers.js?v=20261111-tms-1';
 import { getSession, login, logout, applyRoleFilter } from './core/auth.js';
 
 // ── Domain (re-export for views that need lazy injection) ──
@@ -29,10 +30,19 @@ import { injectUI } from './ui/injectUI.js';
 import { initNav } from './ui/nav.js';
 import { initFileBindings } from './ui/fileBindings.js';
 
+function bindInhubManual(){
+ document.querySelectorAll('[data-inhub-manual-save]').forEach(btn=>btn.onclick=()=>{
+  const site=btn.dataset.inhubManualSave,box=btn.closest('.inhub-manual-panel');
+  const val=field=>{const raw=box.querySelector('[data-manual-field="'+field+'"]').value.trim();if(!raw)return null;if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))throw Error('Ingresá una cantidad entera sin separadores.');return Number(raw)};
+  try{const total=val('total'),hour=val('hour');setManual(site,inhubStart(site),total,hour);renderAll()}catch(e){alert(e.message)}
+ });
+ document.querySelectorAll('[data-inhub-manual-reset]').forEach(btn=>btn.onclick=()=>{clearManual(btn.dataset.inhubManualReset,inhubStart(btn.dataset.inhubManualReset));renderAll()});
+}
 function renderAll() {
   summary();
   operation();
   huControl();
+  bindInhubManual();
   curves();
   huGoalView();
   planVsReal();
@@ -87,7 +97,11 @@ $('processBtn').onclick = async () => {
     $('processBtn').disabled = true; $('engineStatus').textContent = 'Procesando'; let i = 0;
     for (const [site, type] of jobs) {
       const span = 100 / Math.max(1, jobs.length), base = i * span;
-      if (type === 'tms') state.sites[site].tms = await runT(site, p => progress(base + p / 100 * span, `Procesando TMS ${siteNames[site]}… ${p}%`));
+      if (type === 'tms') {
+        const parsed=await runInhubFile(site,p=>progress(base+p/100*span,`Procesando archivo ${siteNames[site]}… ${p}%`));
+        if(parsed.kind==='fos') {state.sites[site].fosInhub=parsed.data;state.sites[site].tms=null;}
+        else {state.sites[site].tms=parsed.data;state.sites[site].fosInhub=null;}
+      }
       else if (type === 'arr') state.sites[site].arrivals = await runA(site, p => progress(base + p / 100 * span, `Procesando Arribos ${siteNames[site]}…`));
       else if (type === 'reg') state.sites[site].registros = await runR(site, p => progress(base + p / 100 * span, `Procesando registros ${siteNames[site]}…`));
       else if (type === 'lab') state.sites[site].labellessStandalone = await runL(site, p => progress(base + p / 100 * span, `Procesando Labelless ${siteNames[site]}…`));
