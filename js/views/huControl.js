@@ -3,13 +3,13 @@ import { nf, pf, pct, esc, huPercent2 } from '../core/formatters.js';
 import { state, names, dotExclusions } from '../core/state.js';
 import { onceWorker } from '../core/workers.js?v=20261209-fos-manual-1';
 import { huConfig } from '../core/config.js';
-import { setManual, clearManual, inhubStart } from '../domain/inhubManual.js?v=20261209-fos-manual-1';
+import { setManual, clearManual, inhubStart } from '../domain/inhubManual.js?v=20261209-inhub-reset-2';
 import { hoursToTarget, fmtDuration } from '../core/time.js';
 import {
   huCptRows, huActiveUsers, huSeparateAir, huPct, huTone,
   huCptTracking, dotTarget, dotData, dotExport, dotVisibleRows
 } from '../domain/tms.js';
-import { huInhubMini } from './operation.js?v=20261209-inhub-label-2';
+import { huInhubMini } from './operation.js?v=20261209-inhub-reset-2';
 
 /*--------- MODAL DE USUARIOS ---------*/
 
