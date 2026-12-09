@@ -761,3 +761,60 @@ th,td,th:first-child,td:first-child{text-align:center;padding:5px 6px}
 @media(max-width:1300px){.mon-overlay .mon-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1000px){.mon-overlay .mon-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.mon-overlay .mon-speed-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.mon-overlay .mon-speed-note{grid-column:1/-1}}
 @media(max-width:650px){.mon-overlay .mon-speed-strip{grid-template-columns:1fr}.mon-overlay .mon-speed-note{grid-column:1}.mon-overlay .mon-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Monitor Evento compacto (captura de pantalla): solo overlay del Evento */
+.mon-overlay .mon-screen{min-height:100vh}
+.mon-overlay .mon-hdr{grid-template-columns:130px 1fr 45px;padding:3px 14px;gap:6px}
+.mon-overlay .mon-hdr-logo{height:38px}
+.mon-overlay .mon-hdr-clock{font-size:29px;letter-spacing:2px;line-height:1.05}
+.mon-overlay .mon-hdr-update{font-size:10px;padding:1px 8px}
+.mon-overlay .mon-x{width:30px;height:30px}
+.mon-overlay .mon-kpis{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;padding:8px 10px 0}
+.mon-overlay .mon-kpi{min-height:0;padding:9px 10px 10px;border-radius:7px;box-shadow:0 2px 7px rgba(0,102,204,.09);border-top-width:3px}
+.mon-overlay .mon-kpi-icon{width:20px;height:20px;margin-bottom:4px}
+.mon-overlay .mon-kpi-lbl{font-size:10px;white-space:normal;line-height:1.25;min-height:25px;margin-bottom:2px;letter-spacing:.3px}
+.mon-overlay .mon-kpi-val{font-size:clamp(21px,1.8vw,31px);line-height:1.1}
+.mon-overlay .mon-kpi-sub{font-size:10px;margin-top:2px}
+.mon-overlay .mon-speed-panel{padding:8px 10px 0}
+.mon-overlay .mon-section-heading{text-align:center;background:#dcebf9;color:#164c76;border:1px solid #bad4eb;border-radius:7px 7px 0 0;padding:6px 12px;font-size:13px;font-weight:900;letter-spacing:.4px}
+.mon-overlay .mon-section-heading small{font-size:10px;font-weight:600;margin-left:8px}
+.mon-overlay .mon-speed-matrix{background:#fff;border:1px solid #bad4eb;border-top:0;border-radius:0 0 7px 7px;overflow:hidden}
+.mon-overlay .mon-speed-matrix-head,.mon-overlay .mon-speed-matrix-row{display:grid;grid-template-columns:minmax(150px,1.4fr) repeat(3,minmax(80px,1fr));align-items:center;gap:6px;text-align:center;padding:5px 11px;font-variant-numeric:tabular-nums}
+.mon-overlay .mon-speed-matrix-head{background:#edf4fd;color:#2a567c;font-size:11px;font-weight:800;letter-spacing:.25px}
+.mon-overlay .mon-speed-matrix-row{border-top:1px solid #e6edf5;font-size:17px;color:#102e50}
+.mon-overlay .mon-speed-matrix-row>strong{font-weight:900}
+.mon-overlay .mon-speed-site{text-align:left;display:flex;flex-direction:column;gap:1px;font-size:12px}
+.mon-overlay .mon-speed-site small{font-size:10px;font-weight:500;color:#57728b}
+.mon-overlay .mon-speed-total{background:#e5f0fb;border-top:2px solid #3f84be}
+.mon-overlay .mon-speed-matrix .mon-ok{color:#128347!important}
+.mon-overlay .mon-speed-matrix .mon-bad{color:#c52e2e!important}
+.mon-overlay .mon-speed-neutral{color:#708197}
+.mon-overlay .mon-speed-footnote{font-size:10px;color:#526e87;text-align:center;padding:4px 8px 0;line-height:1.25}
+.mon-overlay .mon-update-bar{padding:3px 10px;font-size:10px;gap:5px}
+.mon-overlay .mon-update-bar strong{font-size:11px}
+.mon-overlay .mon-update-dot{width:7px;height:7px}
+.mon-overlay .mon-body{grid-template-columns:1fr 1fr;gap:8px;padding:8px 10px 12px}
+.mon-overlay .mon-bigrow{gap:8px}
+.mon-overlay .mon-card-bars{padding:10px 15px}
+.mon-overlay .mon-brow{grid-template-columns:90px minmax(0,1fr) 65px;gap:7px;margin-bottom:8px}
+.mon-overlay .mon-blbl,.mon-overlay .mon-bpct{font-size:11px}
+.mon-overlay .mon-btrack{height:17px}
+.mon-overlay .mon-big-lbl{font-size:10px;line-height:1.2;padding:7px 8px 3px;text-align:center}
+.mon-overlay .mon-big-val{font-size:clamp(26px,3vw,43px);padding:0 8px 9px}
+.mon-overlay .mon-tbl{font-size:11px}
+.mon-overlay .mon-tbl th{font-size:10px;padding:6px 5px;white-space:normal;text-align:center;vertical-align:middle;line-height:1.2}
+.mon-overlay .mon-tbl td{font-size:11px;padding:6px 5px;text-align:center;vertical-align:middle;white-space:nowrap}
+.mon-overlay .mon-card{min-width:0}
+@media(max-width:1100px){
+ .mon-overlay .mon-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .mon-overlay .mon-body{grid-template-columns:1fr}
+}
+@media(max-width:650px){
+ .mon-overlay .mon-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mon-overlay .mon-speed-matrix-head,.mon-overlay .mon-speed-matrix-row{grid-template-columns:minmax(90px,1.2fr) repeat(3,minmax(55px,1fr));gap:2px;padding:5px 4px}
+ .mon-overlay .mon-speed-matrix-row{font-size:13px}
+ .mon-overlay .mon-speed-site small{font-size:9px}
+ .mon-overlay .mon-hdr{grid-template-columns:85px 1fr 32px}
+ .mon-overlay .mon-hdr-logo{height:28px}
+ .mon-overlay .mon-hdr-clock{font-size:23px}
+}
