@@ -3,6 +3,7 @@ import { state, dotExclusions } from './core/state.js';
 import { $ } from './core/dom.js';
 import { nf } from './core/formatters.js';
 import { initMasters } from './core/config.js';
+import { resetManualForSite } from './domain/inhubManual.js?v=20261209-inhub-reset-2';
 import { runT, runInhubFile, runA, runR, runL, progress, status, jready } from './core/workers.js?v=20261209-fos-manual-1';
 import { getSession, login, logout, applyRoleFilter } from './core/auth.js';
 
@@ -89,6 +90,7 @@ $('processBtn').onclick = async () => {
       const span = 100 / Math.max(1, jobs.length), base = i * span;
       if (type === 'tms') {
         const parsed=await runInhubFile(site,p=>progress(base+p/100*span,`Procesando archivo ${siteNames[site]}… ${p}%`));
+        resetManualForSite(site); // Nueva carga válida: se recupera el dato original del CSV.
         if(parsed.kind==='fos') {state.sites[site].fosInhub=parsed.data;state.sites[site].tms=null;}
         else {state.sites[site].tms=parsed.data;state.sites[site].fosInhub=null;}
       }
