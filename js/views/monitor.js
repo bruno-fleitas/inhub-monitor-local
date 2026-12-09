@@ -302,27 +302,6 @@ function openMonitor(d) {
       </div>
     </div>
 
-    <!-- COMPARATIVO DE VELOCIDADES POR SITE: MISMA FUENTE QUE RESUMEN INHUB -->
-    <div class="mon-speed-panel">
-      <div class="mon-section-heading">VELOCIDAD DE DESCARGA · REAL VS. NECESARIA <small>piezas por hora</small></div>
-      <div class="mon-speed-matrix">
-        <div class="mon-speed-matrix-head"><span>Site</span><span>Real</span><span>Necesaria</span><span>Diferencia</span></div>
-        ${d.siteSpeeds.map(x => `<div class="mon-speed-matrix-row">
-          <div class="mon-speed-site"><strong>${x.name}</strong><small>${x.time ? new Date(x.time).toLocaleTimeString('es-AR', {hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}) : 'Sin TMS'} · objetivo ${x.target}</small></div>
-          <strong>${x.real === null ? '—' : nf.format(Math.round(x.real))}</strong>
-          <strong>${x.required === null ? '—' : nf.format(Math.round(x.required))}</strong>
-          <strong class="${x.gap === null ? 'mon-speed-neutral' : x.gap >= 0 ? 'mon-ok' : 'mon-bad'}">${x.gap === null ? '—' : (x.gap > 0 ? '+' : '') + nf.format(x.gap)}</strong>
-        </div>`).join('')}
-        <div class="mon-speed-matrix-row mon-speed-total">
-          <div class="mon-speed-site"><strong>TOTAL ${d.speedSites < 2 ? '· parcial' : '· ambos sites'}</strong><small>${d.speedSites} de 2 sites con datos suficientes</small></div>
-          <strong>${d.realSpeed === null ? '—' : nf.format(d.realSpeed)}</strong>
-          <strong>${d.requiredSpeed === null ? '—' : nf.format(d.requiredSpeed)}</strong>
-          <strong class="${d.speedGap === null ? 'mon-speed-neutral' : d.speedGap >= 0 ? 'mon-ok' : 'mon-bad'}">${d.speedGap === null ? '—' : (d.speedGap > 0 ? '+' : '') + nf.format(d.speedGap)}</strong>
-        </div>
-      </div>
-      <div class="mon-speed-footnote">Misma regla que Resumen Inhub: velocidad por hora actual; necesaria según proyectado pendiente y objetivo por site. ${d.anyEstimated ? 'Atención: hay una velocidad estimada por edición manual.' : ''} Cada site indica su hora de actualización.</div>
-    </div>
-
     <!-- ULTIMA ACTUALIZACION -->
     <div class="mon-update-bar">
       <span class="mon-update-dot"></span>
@@ -361,6 +340,21 @@ function openMonitor(d) {
             ${metric('VOLUMINOSO · CON BIGGER Y SUPERBIGGER',hasTms?percentage(sd.vol,sd.totalConPost):'—',hasTms?num(sd.vol)+' piezas':'Sin TMS')}
             ${metric('VOLUMINOSO · SIN BIGGER NI SUPERBIGGER',hasTms?percentage(volPure,sd.totalConPost):'—',hasTms?num(volPure)+' piezas':'Sin TMS')}
           </div>
+          ${(() => {
+            const x=d.siteSpeeds.find(item=>item.site===site);
+            if(!x)return '';
+            const fmt=v=>v===null?'—':nf.format(Math.round(v));
+            const cls=x.gap===null?'mon-speed-neutral':x.gap>=0?'mon-ok':'mon-bad';
+            return `<div class="mon-site-speed">
+              <div class="mon-site-speed-title">VELOCIDAD DE DESCARGA · ${name} <small>pza/h · ${x.time?new Date(x.time).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'Sin actualización'} · objetivo ${x.target}</small></div>
+              <div class="mon-site-speed-values">
+                <div><span>Real</span><strong>${fmt(x.real)}</strong></div>
+                <div><span>Necesaria</span><strong>${fmt(x.required)}</strong></div>
+                <div><span>Diferencia</span><strong class="${cls}">${x.gap===null?'—':(x.gap>0?'+':'')+nf.format(x.gap)}</strong></div>
+              </div>
+              ${x.estimated?'<div class="mon-site-speed-warning">Velocidad estimada por edición manual del Inhub</div>':''}
+            </div>`;
+          })()}
           <div class="mon-site-body">
             <div class="mon-card mon-card-bars">
               <div class="mon-part-title">DISTRIBUCIÓN DE VEHÍCULOS</div>
