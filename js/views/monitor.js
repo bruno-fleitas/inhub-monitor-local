@@ -336,9 +336,31 @@ function openMonitor(d) {
         const hasTms=!!state.sites[site].tms;
         const hasED=!!state.sites[site].registros?.byHour;
         const hasVehicles=sd.veh.total>0;
+        const raw=state.sites[site], records=raw.registros, arrival=raw.arrivals;
+        const arrivalStart=Math.max(0,Math.min(23,Number(huConfig(site).arrivalStartHour ?? huConfig(site).inhubStartHour ?? 0)));
+        // Misma regla que huInhubMini: ED por hora desde inicio arribado; fallback fuente Arribos.
+        const arrived=records?.byHour?.length
+          ? records.byHour.reduce((sum,n,h)=>sum+(h>=arrivalStart?Number(n||0):0),0)
+          : (records?.packages ?? arrival?.totalShip ?? null);
+        const volPure=Math.max(0,sd.vol-sd.big-sd.sb);
+        const num=n=>n===null?'—':nf.format(n);
+        const percentage=(value,base)=>base>0&&value!==null?pf.format(pct(value,base))+'%':'—';
+        const metric=(label,value,percentageText,subtitle='')=>`<div class="mon-site-metric">
+          <div class="mon-site-metric-label">${label}</div>
+          <strong class="mon-site-metric-value">${value}</strong>
+          <div class="mon-site-metric-pct">${percentageText}</div>
+          ${subtitle?`<small>${subtitle}</small>`:''}
+        </div>`;
         const name=site==='soldati'?'SOLDATI':'ESTEBAN ECHEVERRÍA';
         return `<section class="mon-site-section" aria-label="Detalle de ${name}">
           <h3 class="mon-site-title">${name} <small>· Control operativo por site</small></h3>
+          <div class="mon-site-metrics">
+            ${metric('PROYECTADO',sd.fc>0?num(sd.fc):'—',sd.fc>0?'100,00% del proyectado':'Sin proyectado')}
+            ${metric('TOTAL DESCARGADO',hasTms?num(sd.totalConPost):'—',hasTms?percentage(sd.totalConPost,sd.fc)+' del proyectado':'Sin TMS')}
+            ${metric('TOTAL ARRIBADO',num(arrived),percentage(arrived,sd.fc)+' del proyectado',arrived!==null?'Desde '+String(arrivalStart).padStart(2,'0')+':00':'Sin registros de arribo')}
+            ${metric('VOLUMINOSO · CON BIGGER Y SUPERBIGGER',hasTms?num(sd.vol):'—',hasTms?percentage(sd.vol,sd.totalConPost)+' del descargado':'Sin TMS')}
+            ${metric('VOLUMINOSO · SIN BIGGER NI SUPERBIGGER',hasTms?num(volPure):'—',hasTms?percentage(volPure,sd.totalConPost)+' del descargado':'Sin TMS')}
+          </div>
           <div class="mon-site-body">
             <div class="mon-card mon-card-bars">
               <div class="mon-part-title">DISTRIBUCIÓN DE VEHÍCULOS</div>
