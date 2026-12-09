@@ -24,6 +24,21 @@ export function onceWorker(url, payload, onp) {
 /*--------- WORKERS ONE-SHOT (TMS, ARRIBOS, REGISTROS, LABELLESS) ---------*/
 
 const TMS_URL = './workers/tms.worker.js?v=20261111-tms-1';
+const FOS_URL = './workers/fos-inhub.worker.js?v=20261209-fos-1';
+
+export async function runInhubFile(site,onp){
+ const file=state.sites[site].files.tms;
+ if(!file)return {kind:'none',data:null};
+ const prefix=await file.slice(0,8192).text();
+ const head=(prefix.split(/\r?\n/,1)[0]||'').replace(/^\uFEFF/,'');
+ const isFos=/(^|,)\s*"?FACILITY_ID"?\s*(,|$)/i.test(head)&&/(^|,)\s*"?INHUB_DATE"?\s*(,|$)/i.test(head)&&/(^|,)\s*"?TYPE"?\s*(,|$)/i.test(head);
+ if(isFos){
+  const data=await onceWorker(FOS_URL,{type:'PROCESS_FOS',file,config:{site,date:state.config.analysisDate}},onp);
+  return {kind:'fos',data};
+ }
+ return {kind:'tms',data:await runT(site,onp)};
+}
+
 const REG_URL = './workers/registros.worker.js?v=20261102-nonempty-packages-1';
 
 export const runT = (site, onp) => state.sites[site].files.tms
