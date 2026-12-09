@@ -4,7 +4,7 @@ import { tmsHourlyVelocity } from './tms.js';
 
 export const inhubSource=site=>state.sites[site].tms||state.sites[site].fosInhub||null;
 export const inhubStart=site=>Math.max(0,Math.min(23,Number(huConfig(site).inhubStartHour??0)));
-const key=(site,start)=>'inhub_manual_v1_'+site+'_'+(state.config.analysisDate||'sin_fecha')+'_'+start;
+const key=(site,start)=>'inhub_manual_v2_'+site+'_'+(state.config.analysisDate||'sin_fecha')+'_'+start;
 export function getManual(site,start=inhubStart(site)){
  try { const x=JSON.parse(localStorage.getItem(key(site,start))||'null');if(!x)return {total:null,hour:null};
    return {total:Number.isSafeInteger(x.total)&&x.total>=0?x.total:null,hour:Number.isSafeInteger(x.hour)&&x.hour>=0?x.hour:null};
@@ -16,6 +16,7 @@ export function setManual(site,start,total,hour){
  localStorage.setItem(key(site,start),JSON.stringify({total,hour}));
 }
 export function clearManual(site,start){localStorage.removeItem(key(site,start))}
+export function resetManualForSite(site){for(let h=0;h<24;h++)clearManual(site,h)}
 export function inhubStats(site){
  const t=inhubSource(site),start=inhubStart(site),manual=getManual(site,start);
  const base=t?.by?.length?t.by.reduce((sum,row,h)=>sum+(h>=start?Number(row.tot||0):0),0):(t?.totalConPost??null);
