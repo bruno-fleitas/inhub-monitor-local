@@ -4,7 +4,9 @@ import { $ } from '../core/dom.js';
 import { nf, pf, pct } from '../core/formatters.js';
 import { state } from '../core/state.js';
 import { huSeparateAir, huCptRows, huActiveUsers } from '../domain/tms.js';
-import { masters } from '../core/config.js';
+import { masters, huConfig } from '../core/config.js';
+import { hoursUntil } from '../core/time.js';
+import { inhubStats } from '../domain/inhubManual.js?v=20261209-fos-manual-1';
 
 /*--------- AGGREGATE ---------*/
 
@@ -13,6 +15,7 @@ function aggregate() {
   let huEtiquetado = 0, huAbierto = 0, huCerrado = 0, huPendiente = 0;
   let meliEtiquetado = 0, meliAbierto = 0, meliCerrado = 0, meliPendiente = 0;
   let fc = 0;
+  let realSpeed = 0, requiredSpeed = 0, speedSites = 0, anyEstimated = false, hasForecast = false;
   const cptMap = new Map();   // CPT normales (no MELI Air)
   const veh = { chasis: 0, camioneta: 0, semi: 0, total: 0 };
   const pkgByHour = Array(24).fill(0);  // ED (registros.byHour)
@@ -22,7 +25,21 @@ function aggregate() {
   for (const site of ['soldati', 'echeverria']) {
     const d = state.sites[site];
     const t = d.tms, a = d.arrivals, r = d.registros;
-    fc += Number(document.getElementById(site === 'soldati' ? 'fcS' : 'fcE')?.value) || 0;
+    const siteFc = Number(document.getElementById(site === 'soldati' ? 'fcS' : 'fcE')?.value) || 0;
+    fc += siteFc;
+    const stats = inhubStats(site);
+    if (siteFc > 0) {
+      hasForecast = true;
+      const target = huConfig(site).targetTime || '22:00';
+      const ts = stats.ts || r?.lastTs || null;
+      const hours = hoursUntil(ts, target);
+      if (hours > 0 && Number.isFinite(stats.speed) && stats.total !== null) {
+        requiredSpeed += Math.max(0, siteFc - stats.total) / hours;
+        realSpeed += stats.speed;
+        speedSites++;
+        if (stats.method === 'estimated') anyEstimated = true;
+      }
+    }
 
     if (t) {
       totalConPost += t.totalConPost || 0;
@@ -81,6 +98,12 @@ function aggregate() {
     meliAvance: meliEtiquetado ? pct(meliAbierto + meliCerrado, meliEtiquetado) : 0,
     cptRows: [...cptMap.values()].sort((a, b) => String(a.cpt).localeCompare(String(b.cpt), 'es', { numeric: true })),
     veh, pkgByHour, lastTs, start,
+    sprVolCon: veh.total > 0 && totalConPost > 0 ? vol / veh.total : null,
+    sprVolSin: veh.total > 0 && totalConPost > 0 ? Math.max(0, vol - big - sb) / veh.total : null,
+    realSpeed: hasForecast && speedSites > 0 ? realSpeed : null,
+    requiredSpeed: hasForecast && speedSites > 0 ? requiredSpeed : null,
+    speedGap: hasForecast && speedSites > 0 ? realSpeed - requiredSpeed : null,
+    speedSites, anyEstimated,
     spr: veh.total > 0 ? Math.round(pkgByHour.reduce((s, v) => s + v, 0) / veh.total) : null
   };
 }
@@ -216,7 +239,6 @@ function openMonitor(d) {
         <div class="mon-hdr-update">🕐 Última actualización · ${clock}</div>
       </div>
       <div class="mon-hdr-right">
-        <img src="./cymonday.png" alt="Cyber Monday" class="mon-hdr-logo-right">
         <button class="mon-x" title="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
     </div>
@@ -265,6 +287,35 @@ function openMonitor(d) {
         <div class="mon-kpi-val">${d.spr !== null ? nf.format(d.spr) : '—'}</div>
         ${d.veh.total ? `<div class="mon-kpi-sub">${nf.format(d.veh.total)} vehículos</div>` : ''}
       </div>
+      <div class="mon-kpi mon-kpi-vol-spr">
+        <div class="mon-kpi-icon">${ICONS.voluminoso}</div>
+        <div class="mon-kpi-lbl">SPR Voluminoso · con Bigger/SuperBigger</div>
+        <div class="mon-kpi-val">${d.sprVolCon !== null ? pf.format(d.sprVolCon) : '—'}</div>
+        <div class="mon-kpi-sub">pza/veh. · ${nf.format(d.vol)} voluminosos</div>
+      </div>
+      <div class="mon-kpi mon-kpi-vol-spr">
+        <div class="mon-kpi-icon">${ICONS.voluminoso}</div>
+        <div class="mon-kpi-lbl">SPR Voluminoso · sin Bigger/SuperBigger</div>
+        <div class="mon-kpi-val">${d.sprVolSin !== null ? pf.format(d.sprVolSin) : '—'}</div>
+        <div class="mon-kpi-sub">pza/veh. · ${nf.format(Math.max(0, d.vol - d.big - d.sb))} voluminosos puros</div>
+      </div>
+    </div>
+
+    <!-- VELOCIDAD INHUB VS NECESARIA -->
+    <div class="mon-speed-strip">
+      <div class="mon-speed-box">
+        <span>Velocidad real de descarga</span>
+        <strong>${d.realSpeed !== null ? nf.format(Math.round(d.realSpeed)) : '—'} <small>pza/h</small></strong>
+      </div>
+      <div class="mon-speed-box">
+        <span>Velocidad necesaria / objetivo</span>
+        <strong>${d.requiredSpeed !== null ? nf.format(Math.ceil(d.requiredSpeed)) : '—'} <small>pza/h</small></strong>
+      </div>
+      <div class="mon-speed-box mon-speed-diff ${d.speedGap === null ? '' : d.speedGap >= 0 ? 'mon-diff-positive' : 'mon-diff-negative'}">
+        <span>Diferencia real − necesaria</span>
+        <strong>${d.speedGap === null ? '—' : (d.speedGap > 0 ? '+' : '') + nf.format(Math.round(d.speedGap))} <small>pza/h</small></strong>
+      </div>
+      <p class="mon-speed-note">Objetivo: proyectado pendiente / horas restantes hasta el objetivo configurado en cada site. Real: velocidad Inhub de la hora actual. ${d.anyEstimated ? 'Incluye velocidad ESTIMADA por corrección manual.' : ''} ${d.speedSites ? 'Sites computados: ' + d.speedSites + '.' : 'Sin datos suficientes para comparar.'} SPR Voluminoso: piezas TMS / vehículos ED (fuentes distintas).</p>
     </div>
 
     <!-- ULTIMA ACTUALIZACION -->
