@@ -283,21 +283,9 @@ function openMonitor(d) {
       </div>
       <div class="mon-kpi">
         <div class="mon-kpi-icon">${ICONS.spr}</div>
-        <div class="mon-kpi-lbl">Paquetes por vehículos promedio</div>
+        <div class="mon-kpi-lbl">SPR</div>
         <div class="mon-kpi-val">${d.spr !== null ? nf.format(d.spr) : '—'}</div>
         ${d.veh.total ? `<div class="mon-kpi-sub">${nf.format(d.veh.total)} vehículos</div>` : ''}
-      </div>
-      <div class="mon-kpi mon-kpi-vol-spr">
-        <div class="mon-kpi-icon">${ICONS.voluminoso}</div>
-        <div class="mon-kpi-lbl">SPR Voluminoso · con Bigger/SuperBigger</div>
-        <div class="mon-kpi-val">${d.sprVolCon !== null ? pf.format(d.sprVolCon) : '—'}</div>
-        <div class="mon-kpi-sub">pza/veh. · ${nf.format(d.vol)} voluminosos</div>
-      </div>
-      <div class="mon-kpi mon-kpi-vol-spr">
-        <div class="mon-kpi-icon">${ICONS.voluminoso}</div>
-        <div class="mon-kpi-lbl">SPR Voluminoso · sin Bigger/SuperBigger</div>
-        <div class="mon-kpi-val">${d.sprVolSin !== null ? pf.format(d.sprVolSin) : '—'}</div>
-        <div class="mon-kpi-sub">pza/veh. · ${nf.format(Math.max(0, d.vol - d.big - d.sb))} voluminosos puros</div>
       </div>
     </div>
 
@@ -315,7 +303,7 @@ function openMonitor(d) {
         <span>Diferencia real − necesaria</span>
         <strong>${d.speedGap === null ? '—' : (d.speedGap > 0 ? '+' : '') + nf.format(Math.round(d.speedGap))} <small>pza/h</small></strong>
       </div>
-      <p class="mon-speed-note">Objetivo: proyectado pendiente / horas restantes hasta el objetivo configurado en cada site. Real: velocidad Inhub de la hora actual. ${d.anyEstimated ? 'Incluye velocidad ESTIMADA por corrección manual.' : ''} ${d.speedSites ? 'Sites computados: ' + d.speedSites + '.' : 'Sin datos suficientes para comparar.'} SPR Voluminoso: piezas TMS / vehículos ED (fuentes distintas).</p>
+      <p class="mon-speed-note">Objetivo: proyectado pendiente / horas restantes hasta el objetivo configurado en cada site. Real: velocidad Inhub de la hora actual. ${d.anyEstimated ? 'Incluye velocidad ESTIMADA por corrección manual.' : ''} ${d.speedSites ? 'Sites computados: ' + d.speedSites + '.' : 'Sin datos suficientes para comparar.'} SPR: paquetes descargados ED / vehículos ED.</p>
     </div>
 
     <!-- ULTIMA ACTUALIZACION -->
