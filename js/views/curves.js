@@ -36,7 +36,7 @@ function bindCurveRanges() {
 /*--------- MATRIZ ED / TMS ---------*/
 
 function operationalHourMatrix(site) {
-  const d = state.sites[site], ed = d.registros?.byHour || null, tms = d.tms?.by || null, arr = d.arrivals?.h || d.registros?.vehiclesByHour || null;
+  const d = state.sites[site], ed = d.registros?.byHour || null, tms = (d.tms||d.fosInhub)?.by || null, arr = d.arrivals?.h || d.registros?.vehiclesByHour || null;
   const fc = Number($(site === 'soldati' ? 'fcS' : 'fcE')?.value) || 0;
   if (!ed && !tms && !arr) return '';
   const hours = curveHourRange(site).hours;
@@ -56,8 +56,8 @@ function operationalHourMatrix(site) {
   const pctFmt = x => x === null ? '—' : x.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
   const definitions = [
     ['ED · descargado', 'ed', fmt, totalED, !!ed],
-    ['TMS · Inhub', 'tms', fmt, totalTMS, !!tms],
-    ['ACUM · TMS', 'acum', fmt, totalTMS, !!tms],
+    ['CSV · Inhub', 'tms', fmt, totalTMS, !!tms],
+    ['ACUM · Inhub', 'acum', fmt, totalTMS, !!tms],
     ['% ED acumulado', 'share', x => pctFmt((totalED && fc) ? x / fc * 100 : null), totalED ? 100 : null, !!ed]
   ];
   return '<section class="hour-matrix"><h3>Control horario · ED / TMS</h3><p class="muted">ACUM · TMS y % ED son acumulados continuos desde la hora inicial configurada. El SPR se presenta en el cuadro de vehículos.</p><div class="hour-matrix-scroll"><table><thead><tr><th>Indicador</th>' + hours.map(h => '<th>' + String(h).padStart(2, '0') + ':00</th>').join('') + '<th>TOTAL</th></tr></thead><tbody>' + definitions.map(([label, key, format, total, available]) => '<tr><th>' + label + '</th>' + hours.map((h, i) => '<td>' + (available ? format(values[key][i]) : '—') + '</td>').join('') + '<td class="matrix-total">' + (available ? (key === 'share' ? pctFmt(total) : key === 'spr' ? total === null ? '—' : total.toLocaleString('es-AR', { maximumFractionDigits: 1 }) : fmt(total)) : '—') + '</td></tr>').join('') + '</tbody></table></div></section>';
@@ -140,9 +140,9 @@ function vehiclePieFromArrivals(a) {
 /*--------- CURVA ARRIBADO VS TMS ---------*/
 
 function flowCurve(d, start) {
-  if (!d.tms || !d.registros) return '';
+  if (!(d.tms||d.fosInhub) || !d.registros) return '';
   const rows = []; let arAc = 0, inAc = 0;
-  for (let h = start; h < 24; h++) { const ar = d.registros.byHour?.[h] || 0, inh = d.tms.by?.[h]?.tot || 0; arAc += ar; inAc += inh; rows.push({ h, ar, inh, arAc, inAc }); }
+  for (let h = start; h < 24; h++) { const ar = d.registros.byHour?.[h] || 0, inh = (d.tms||d.fosInhub).by?.[h]?.tot || 0; arAc += ar; inAc += inh; rows.push({ h, ar, inh, arAc, inAc }); }
   const max = Math.max(1, ...rows.flatMap(x => [x.ar, x.inh]));
   const W = Math.max(900, rows.length * 85), H = 290, left = 40, right = 36, top = 35, bottom = 48, plotW = W - left - right, plotH = H - top - bottom;
   const xx = i => left + (rows.length === 1 ? 0.5 : i / (rows.length - 1)) * plotW;
@@ -183,7 +183,7 @@ export function curves() {
   let h = '';
   for (const site of ['soldati', 'echeverria']) {
     const d = state.sites[site];
-    if (!d.tms && !d.arrivals && !d.registros) continue;
+    if (!d.tms && !d.fosInhub && !d.arrivals && !d.registros) continue;
     h += '<article class="card curves-site"><h2>' + names[site] + '</h2>' +
       curveRangeControls(site) +
       '<div class="curves-matrices">' + operationalHourMatrix(site) + vehicleSprMatrix(site) + '</div>' +
