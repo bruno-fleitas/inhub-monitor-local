@@ -29,7 +29,7 @@ export function speedPanel(site) {
       <tr><td>Proyectado - Bipeado</td><td>${fc ? nf.format(pend) : '-'}</td><td>${fc ? pf.format(pct(pend, fc)) + '%' : '-'}</td></tr>
       <tr><td>Velocidad real descarga</td><td><b>${real == null ? '-' : nf.format(Math.round(real))}</b></td><td>pza/h</td></tr>
       <tr><td>Velocidad necesaria a ${target}</td><td class="${real != null && real >= required ? 'speed-ok' : 'speed-bad'}"><b>${fc ? nf.format(Math.ceil(required)) : '-'}</b></td><td>pza/h</td></tr>
-      <tr><td>Brecha velocidad</td><td class="${real != null && real - required >= 0 ? 'speed-ok' : 'speed-bad'}"><b>${fc ? (real - required >= 0 ? '+' : '') + nf.format(Math.round(real - required)) : '-'}</b></td><td>pza/h</td></tr>
+      <tr><td>Brecha velocidad</td><td class="${real != null && real - required >= 0 ? 'speed-ok' : 'speed-bad'}"><b>${fc && Number.isFinite(real) ? (real - required >= 0 ? '+' : '') + nf.format(Math.round(real - required)) : '-'}</b></td><td>pza/h</td></tr>
     </table>
     <div class="speed-note">Velocidad: ${stats.method === 'manual-hour' ? 'piezas informadas manualmente en la hora actual' : stats.method === 'estimated' ? 'ESTIMADA proporcional al bipeado manual; no es velocidad medida' : 'piezas de la hora actual / minutos transcurridos'}. ${t?.kind === 'fos' ? 'Fuente FOS: solo shipments; métricas HU y medidas no disponibles.' : ''}</div>
   </div>`;
