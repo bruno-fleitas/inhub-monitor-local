@@ -15,7 +15,8 @@ function aggregate() {
   let huEtiquetado = 0, huAbierto = 0, huCerrado = 0, huPendiente = 0;
   let meliEtiquetado = 0, meliAbierto = 0, meliCerrado = 0, meliPendiente = 0;
   let fc = 0;
-  let realSpeed = 0, requiredSpeed = 0, speedSites = 0, anyEstimated = false, hasForecast = false;
+  const siteSpeeds = [];
+  let realSpeed = 0, requiredSpeed = 0, speedSites = 0, anyEstimated = false;
   const cptMap = new Map();   // CPT normales (no MELI Air)
   const veh = { chasis: 0, camioneta: 0, semi: 0, total: 0 };
   const pkgByHour = Array(24).fill(0);  // ED (registros.byHour)
@@ -28,17 +29,28 @@ function aggregate() {
     const siteFc = Number(document.getElementById(site === 'soldati' ? 'fcS' : 'fcE')?.value) || 0;
     fc += siteFc;
     const stats = inhubStats(site);
-    if (siteFc > 0) {
-      hasForecast = true;
-      const target = huConfig(site).targetTime || '22:00';
-      const ts = stats.ts || r?.lastTs || null;
-      const hours = hoursUntil(ts, target);
-      if (hours > 0 && Number.isFinite(stats.speed) && stats.total !== null) {
-        requiredSpeed += Math.max(0, siteFc - stats.total) / hours;
-        realSpeed += stats.speed;
-        speedSites++;
-        if (stats.method === 'estimated') anyEstimated = true;
-      }
+    // Misma fuente, hora objetivo y redondeos que Resumen Inhub · Descarga.
+    const siteTarget = huConfig(site).targetTime || '22:00';
+    const siteLast = stats.ts || r?.lastTs || null;
+    const siteRemaining = hoursUntil(siteLast, siteTarget);
+    const siteRequired = siteFc && stats.total !== null && siteRemaining > 0
+      ? Math.max(0, siteFc - stats.total) / siteRemaining : null;
+    const siteReal = Number.isFinite(stats.speed) ? stats.speed : null;
+    const siteGap = siteReal !== null && siteRequired !== null
+      ? Math.round(siteReal) - Math.round(siteRequired) : null;
+    const available = siteReal !== null && siteRequired !== null;
+    siteSpeeds.push({
+      site, name: site === 'soldati' ? 'Soldati' : 'Echeverría',
+      real: siteReal, required: siteRequired, gap: siteGap,
+      estimated: stats.method === 'estimated', target: siteTarget,
+      time: siteLast, available
+    });
+    if (available) {
+      // Sumamos los valores visibles redondeados; coincide con cada fila HU.
+      realSpeed += Math.round(siteReal);
+      requiredSpeed += Math.round(siteRequired);
+      speedSites++;
+      if (stats.method === 'estimated') anyEstimated = true;
     }
 
     if (t) {
@@ -100,10 +112,10 @@ function aggregate() {
     veh, pkgByHour, lastTs, start,
     sprVolCon: veh.total > 0 && totalConPost > 0 ? vol / veh.total : null,
     sprVolSin: veh.total > 0 && totalConPost > 0 ? Math.max(0, vol - big - sb) / veh.total : null,
-    realSpeed: hasForecast && speedSites > 0 ? realSpeed : null,
-    requiredSpeed: hasForecast && speedSites > 0 ? requiredSpeed : null,
-    speedGap: hasForecast && speedSites > 0 ? realSpeed - requiredSpeed : null,
-    speedSites, anyEstimated,
+    realSpeed: speedSites > 0 ? realSpeed : null,
+    requiredSpeed: speedSites > 0 ? requiredSpeed : null,
+    speedGap: speedSites > 0 ? realSpeed - requiredSpeed : null,
+    speedSites, anyEstimated, siteSpeeds,
     spr: veh.total > 0 ? Math.round(pkgByHour.reduce((s, v) => s + v, 0) / veh.total) : null
   };
 }
@@ -289,21 +301,25 @@ function openMonitor(d) {
       </div>
     </div>
 
-    <!-- VELOCIDAD INHUB VS NECESARIA -->
-    <div class="mon-speed-strip">
-      <div class="mon-speed-box">
-        <span>Velocidad real de descarga</span>
-        <strong>${d.realSpeed !== null ? nf.format(Math.round(d.realSpeed)) : '—'} <small>pza/h</small></strong>
+    <!-- COMPARATIVO DE VELOCIDADES POR SITE: MISMA FUENTE QUE RESUMEN INHUB -->
+    <div class="mon-speed-panel">
+      <div class="mon-section-heading">VELOCIDAD DE DESCARGA · REAL VS. NECESARIA <small>piezas por hora</small></div>
+      <div class="mon-speed-matrix">
+        <div class="mon-speed-matrix-head"><span>Site</span><span>Real</span><span>Necesaria</span><span>Diferencia</span></div>
+        ${d.siteSpeeds.map(x => `<div class="mon-speed-matrix-row">
+          <div class="mon-speed-site"><strong>${x.name}</strong><small>${x.time ? new Date(x.time).toLocaleTimeString('es-AR', {hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}) : 'Sin TMS'} · objetivo ${x.target}</small></div>
+          <strong>${x.real === null ? '—' : nf.format(Math.round(x.real))}</strong>
+          <strong>${x.required === null ? '—' : nf.format(Math.round(x.required))}</strong>
+          <strong class="${x.gap === null ? 'mon-speed-neutral' : x.gap >= 0 ? 'mon-ok' : 'mon-bad'}">${x.gap === null ? '—' : (x.gap > 0 ? '+' : '') + nf.format(x.gap)}</strong>
+        </div>`).join('')}
+        <div class="mon-speed-matrix-row mon-speed-total">
+          <div class="mon-speed-site"><strong>TOTAL ${d.speedSites < 2 ? '· parcial' : '· ambos sites'}</strong><small>${d.speedSites} de 2 sites con datos suficientes</small></div>
+          <strong>${d.realSpeed === null ? '—' : nf.format(d.realSpeed)}</strong>
+          <strong>${d.requiredSpeed === null ? '—' : nf.format(d.requiredSpeed)}</strong>
+          <strong class="${d.speedGap === null ? 'mon-speed-neutral' : d.speedGap >= 0 ? 'mon-ok' : 'mon-bad'}">${d.speedGap === null ? '—' : (d.speedGap > 0 ? '+' : '') + nf.format(d.speedGap)}</strong>
+        </div>
       </div>
-      <div class="mon-speed-box">
-        <span>Velocidad necesaria / objetivo</span>
-        <strong>${d.requiredSpeed !== null ? nf.format(Math.ceil(d.requiredSpeed)) : '—'} <small>pza/h</small></strong>
-      </div>
-      <div class="mon-speed-box mon-speed-diff ${d.speedGap === null ? '' : d.speedGap >= 0 ? 'mon-diff-positive' : 'mon-diff-negative'}">
-        <span>Diferencia real − necesaria</span>
-        <strong>${d.speedGap === null ? '—' : (d.speedGap > 0 ? '+' : '') + nf.format(Math.round(d.speedGap))} <small>pza/h</small></strong>
-      </div>
-      <p class="mon-speed-note">Objetivo: proyectado pendiente / horas restantes hasta el objetivo configurado en cada site. Real: velocidad Inhub de la hora actual. ${d.anyEstimated ? 'Incluye velocidad ESTIMADA por corrección manual.' : ''} ${d.speedSites ? 'Sites computados: ' + d.speedSites + '.' : 'Sin datos suficientes para comparar.'} SPR: paquetes descargados ED / vehículos ED.</p>
+      <div class="mon-speed-footnote">Misma regla que Resumen Inhub: velocidad por hora actual; necesaria según proyectado pendiente y objetivo por site. ${d.anyEstimated ? 'Atención: hay una velocidad estimada por edición manual.' : ''} Cada site indica su hora de actualización.</div>
     </div>
 
     <!-- ULTIMA ACTUALIZACION -->
