@@ -23,6 +23,7 @@ import { dockDashboard } from './views/docks.js?v=20261117-docks-detail-2';
 import { planVsReal } from './views/planVsReal.js?v=20261117-plan-paste-1';
 import { huGoalView } from './views/huGoal.js';
 import { masterUI } from './views/config.js';
+import { liveView, initLive } from './views/live.js?v=live-1';
 import { monitorEvento } from './views/monitor.js?v=20261209-event-bigger-sb-1';
 
 // ── UI ──
@@ -44,6 +45,7 @@ function renderAll() {
   mail();
   reportPreview();
   monitorEvento();
+  liveView();
 }
 
 // Inject lazy renderAll and runT into views that need them (breaks circular deps)
@@ -138,5 +140,5 @@ function showApp(user) {
   $('logoutBtn').style.display = '';
   $('logoutBtn').onclick = logout;
   applyRoleFilter();
-  initMasters().then(() => { masterUI(); renderAll(); });
+  initMasters().then(() => { masterUI(); renderAll(); initLive(); });
 }

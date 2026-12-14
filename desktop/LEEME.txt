@@ -1,0 +1,26 @@
+MONITOR INHUB · APP DE ESCRITORIO
+=================================
+
+CÓMO ABRIRLO
+1. Descomprimí la carpeta "Monitor Inhub" donde quieras (por ejemplo en Documentos o en el Escritorio).
+   No la abras desde adentro del .zip: primero "Extraer todo".
+2. Doble clic en "Monitor Inhub.exe".
+   La primera vez Windows puede mostrar "Windows protegió su PC": tocá "Más información" → "Ejecutar de todas formas".
+3. Iniciá sesión en el monitor con tu usuario de siempre.
+4. Tip: clic derecho en "Monitor Inhub.exe" → "Enviar a" → "Escritorio (crear acceso directo)".
+
+PESTAÑA "SOLDATI · MONITOR EN VIVO"
+- "Conectar FOS": se abre FOS; iniciá sesión con tu cuenta. La ventana se cierra sola cuando conecta.
+- "Conectar EasyDocking": iniciá sesión y CERRÁ esa ventana cuando termines.
+- Las sesiones quedan guardadas (cifradas) en esta PC; no hace falta conectar cada vez, salvo que venzan.
+- Se actualiza solo cada 1 minuto (se puede cambiar). "Actualizar ahora" fuerza una consulta.
+- No se guarda ninguna contraseña de FOS ni de EasyDocking en la app.
+
+LAS DEMÁS PESTAÑAS
+- Funcionan igual que la versión web: cargás los CSV/Excel a mano y procesás.
+- En "En vivo vs CSV cargado" (dentro de la pestaña en vivo) se comparan ambos.
+
+ATAJOS
+- F5: recargar · Ctrl+Shift+I: herramientas de diagnóstico.
+
+Para actualizar a una versión nueva: reemplazá la carpeta completa (lo guardado no se pierde).

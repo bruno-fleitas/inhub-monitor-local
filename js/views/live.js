@@ -1,0 +1,355 @@
+/* ==========================================================================
+   Soldati · Monitor en vivo
+   --------------------------------------------------------------------------
+   Solo funciona dentro de la app de escritorio (desktop/), que expone
+   window.liveApi. Fuentes:
+   - FOS (fos-oot.adminml.com) · /api/monitor/report/v2/facility/ARXCF1
+       bipeados = Σ summary.totalInhub de los días de CPT siguientes hasta que
+       uno venga vacío (misma regla que el Monitor FOS de escritorio).
+       Armado de HU por CPT/zona = cpts[].details[] de esos reportes.
+   - EasyDocking · locations/excel/<hoy>/<hoy>/xls, procesado con el MISMO
+       worker de "Registros descarga" (workers/registros.worker.js), así que
+       aplica las mismas reglas que la carga manual (descarga + add, con
+       CANT PAQUETES, sin chofer vacío, excluye horas 01 y 02).
+   Las demás pestañas NO se tocan: siguen usando los CSV que se cargan a mano.
+   ========================================================================== */
+import { $ } from '../core/dom.js';
+import { nf, pf, pct, esc } from '../core/formatters.js';
+import { state } from '../core/state.js';
+import { onceWorker } from '../core/workers.js';
+
+const SITE = 'soldati';
+const FACILITY = 'ARXCF1';
+const TZ = 'America/Argentina/Buenos_Aires';
+const REG_URL = './workers/registros.worker.js?v=live-1';
+const LS = {
+  projection: 'live_projection_' + SITE,
+  interval: 'live_interval_' + SITE,
+  samples: 'live_samples_' + SITE
+};
+
+const api = () => window.liveApi;
+const live = {
+  started: false, timer: null, busy: false,
+  fos: null, fosError: '', fosNeedsLogin: false,
+  ed: null, edError: '', edNeedsLogin: false,
+  lastRun: null, expanded: new Set(), groupBy: 'cptola', cptFilter: ''
+};
+
+// ---------- utilidades ----------
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
+const hora = iso => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: TZ });
+const fecha = iso => new Date(iso).toLocaleDateString('es-AR', { timeZone: TZ });
+const fechaHora = iso => iso ? new Date(iso).toLocaleString('es-AR', { hourCycle: 'h23', timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+const N = v => v == null || !Number.isFinite(Number(v)) ? '—' : nf.format(Math.round(Number(v)));
+const P = v => v == null || !Number.isFinite(Number(v)) ? '—' : pf.format(Number(v)) + '%';
+const sum = (a, f) => a.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+const tone = v => v == null ? '' : v >= 95 ? 'lv-good' : v >= 80 ? 'lv-warn' : 'lv-bad';
+const aging = iso => { if (!iso) return ''; const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm'; };
+const todayIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+function projection() {
+  const saved = Number(lsGet(LS.projection, 0));
+  if (saved > 0) return saved;
+  return Number($('fcS')?.value) || 0;
+}
+function targetTime() { return state.config.speedTargetTime?.[SITE] || '22:00'; }
+function hoursUntil(hhmm) {
+  const [h, m] = String(hhmm).split(':').map(Number); const now = new Date();
+  const end = new Date(now); end.setHours(h || 0, m || 0, 0, 0);
+  return (end - now) / 3600000;
+}
+
+// ---------- velocidad real (muestras de bipeados) ----------
+function addSample(bipeados) {
+  let s = lsGet(LS.samples, []); const now = Date.now();
+  if (!Array.isArray(s)) s = [];
+  const last = s[s.length - 1];
+  if (last && bipeados < last.b) s = [];           // bajó el total: cambió el día → reinicia
+  s.push({ t: now, b: bipeados });
+  s = s.filter(x => now - x.t <= 3 * 3600000);
+  lsSet(LS.samples, s);
+}
+function realSpeed() {
+  const s = lsGet(LS.samples, []); if (!Array.isArray(s) || s.length < 2) return null;
+  const last = s[s.length - 1]; if (Date.now() - last.t > 10 * 60000) return null;
+  const target = last.t - 3600000;
+  // base: la muestra más cercana a hace 1 hora; mínimo 15 minutos de historia
+  let base = s[0]; for (const x of s) if (x.t <= target) base = x;
+  const hrs = (last.t - base.t) / 3600000;
+  if (hrs < 0.25) return null;
+  return (last.b - base.b) / hrs;
+}
+
+// ---------- datos FOS ----------
+function fosSummary() {
+  const reps = live.fos?.reports || []; if (!reps.length) return null;
+  const S = k => sum(reps, r => k(r.data?.summary || {}));
+  const main = reps[0].data?.summary || {};
+  return {
+    bipeados: S(s => s.totalInhub), procesadas: S(s => s.processed?.value), enHuCerrado: S(s => s.packagesInClosedHu?.value),
+    huCargada: S(s => s.huLoaded?.value), avanceHuMain: main.packagesInClosedHu?.percentage, oot: main.oot?.percentage,
+    ootParcial: main.oot?.partialPercentage, rfd: main.rfd?.percentage, dias: reps.map(r => r.day + ' (' + N(r.data?.summary?.totalInhub) + ')')
+  };
+}
+function zonas() {
+  const out = [];
+  for (const rep of live.fos?.reports || []) for (const g of rep.data?.cpts || []) for (const d of g.details || []) {
+    const w = d.wave || g.wave || {};
+    const h = (d.hus || []).reduce((a, x) => { for (const k of ['total', 'opened', 'closed', 'loaded', 'sent']) a[k] = (a[k] || 0) + (Number(x[k]) || 0); return a; }, {});
+    out.push({
+      day: rep.day, cptIso: d.cpt || g.cpt, fecha: fecha(d.cpt || g.cpt), cpt: hora(d.cpt || g.cpt),
+      ola: w.name && !/^<|^$/.test(w.name) ? w.name : (w.number != null ? 'Ola ' + w.number : ''), olaColor: w.color && CSS.supports('color', w.color) ? w.color : '#98a2b3',
+      zona: d.zone, piezas: Number(d.totalInhub) || 0, procesadas: Number(d.processed) || 0, enHuCerrado: Number(d.totalClosed) || 0,
+      pendHu: (Number(d.totalInhub) || 0) - (Number(d.totalClosed) || 0), avance: pct(Number(d.totalClosed) || 0, Number(d.totalInhub) || 0),
+      outOnTime: Number(d.outOnTime) || 0, oot: Number(d.ootPercentage), listos: Number(d.readyForAssembly) || 0,
+      husAbiertas: h.opened || 0, husCerradas: h.closed || 0, husCargadas: h.loaded || 0, husEnviadas: h.sent || 0, atrasos: Number(d.gateOutDelayed) || 0,
+      estado: d.status || ''
+    });
+  }
+  return out;
+}
+function filas() {
+  const m = new Map();
+  for (const z of zonas()) {
+    const k = live.groupBy === 'cpt' ? z.cptIso : z.cptIso + '|' + z.ola;
+    if (!m.has(k)) m.set(k, { key: k, cptIso: z.cptIso, cpt: z.cpt, fecha: z.fecha, day: z.day, ola: live.groupBy === 'cpt' ? '' : z.ola, olaColor: z.olaColor, zonas: [] });
+    m.get(k).zonas.push(z);
+  }
+  return [...m.values()].sort((a, b) => a.cptIso.localeCompare(b.cptIso) || a.ola.localeCompare(b.ola)).map(f => {
+    const Z = f.zonas, S = k => sum(Z, x => x[k]);
+    return { ...f, piezas: S('piezas'), procesadas: S('procesadas'), enHuCerrado: S('enHuCerrado'), pendHu: S('pendHu'), avance: pct(S('enHuCerrado'), S('piezas')),
+      oot: pct(S('outOnTime'), S('piezas')), listos: S('listos'), husAbiertas: S('husAbiertas'), husEnviadas: S('husEnviadas'), atrasos: S('atrasos') };
+  });
+}
+
+// ---------- exportar ----------
+function csv(rows, name) {
+  if (!rows.length) { alert('No hay datos para exportar.'); return; }
+  const cols = Object.keys(rows[0]);
+  const f = v => v == null ? '' : (typeof v === 'string' && /^\d{10,}$/.test(v)) ? '="' + v + '"' : typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', ',') : '"' + String(v).replace(/"/g, '""') + '"';
+  const txt = '﻿' + [cols.join(';'), ...rows.map(r => cols.map(c => f(r[c])).join(';'))].join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
+  a.download = name + '_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const COLS_CPT = f => ({ fecha: f.fecha, cpt: f.cpt, ola: f.ola, piezas: f.piezas, procesadas: f.procesadas, enHuCerrado: f.enHuCerrado, pendHu: f.pendHu, avance: f.avance, oot: f.oot, listosAssembly: f.listos, husAbiertas: f.husAbiertas, husEnviadas: f.husEnviadas, atrasos: f.atrasos });
+const COLS_Z = z => ({ fecha: z.fecha, cpt: z.cpt, ola: z.ola, zona: z.zona, piezas: z.piezas, procesadas: z.procesadas, enHuCerrado: z.enHuCerrado, pendHu: z.pendHu, avance: z.avance, oot: z.oot, listosAssembly: z.listos, husAbiertas: z.husAbiertas, husCerradas: z.husCerradas, husCargadas: z.husCargadas, husEnviadas: z.husEnviadas, atrasos: z.atrasos, estado: z.estado });
+
+// ---------- shipments pendientes de armado (readyForAssembly) ----------
+function rfaUrl(z) {
+  return 'https://fos-oot.adminml.com/api/monitor/packages/readyForAssembly?' + new URLSearchParams({
+    logisticCenterId: FACILITY, day: z.day, zone: z.zona, cpt: z.cptIso, logisticType: 'hub', flow: 'sales'
+  });
+}
+async function traerShipments(z) {
+  let url = rfaUrl(z), items = [], total = null, pages = 0, warn = '';
+  while (url && pages < 100) {
+    const r = await api().fosGet(url); if (!r.ok) throw new Error(r.needsLogin ? 'Sesión FOS vencida: tocá «Conectar FOS».' : r.error);
+    const j = r.data || {}; pages++;
+    const lote = j.results || []; items.push(...lote); if (j.size != null) total = Number(j.size);
+    const nx = j.links?.next;
+    if (!nx || !lote.length || (total != null && items.length >= total)) break;
+    if (/^(https?:|\/|\?)/.test(nx)) url = new URL(nx, url).href; else { warn = 'paginación no reconocida'; break; }
+  }
+  const rows = items.map(x => ({ fecha: z.fecha, cpt: z.cpt, ola: z.ola, zona: z.zona, shipmentId: String(x.shipmentId ?? ''), tipoPaquete: x.packageType ?? '',
+    ultimoEvento: fechaHora(x.lastEventDate), aging: aging(x.lastEventDate), logisticType: x.logisticType ?? '' }));
+  return { rows, total, warn };
+}
+function modal(html) {
+  let m = $('lvModal');
+  if (!m) { m = document.createElement('div'); m.id = 'lvModal'; m.className = 'lv-modal'; document.body.appendChild(m); m.addEventListener('click', e => { if (e.target === m) modal(''); }); }
+  m.style.display = html ? 'flex' : 'none';
+  m.innerHTML = html ? '<div class="lv-modal-box"><button class="smallbtn ghost lv-x" id="lvModalX">✕ Cerrar</button>' + html + '</div>' : '';
+  const x = $('lvModalX'); if (x) x.onclick = () => modal('');
+}
+const shipTable = rows => !rows.length ? '<p class="muted">Sin shipments pendientes.</p>' :
+  '<div class="scroll"><table><tr>' + Object.keys(rows[0]).map(k => '<th>' + k + '</th>').join('') + '</tr>' +
+  rows.slice(0, 1000).map(r => '<tr>' + Object.values(r).map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</table></div>' +
+  (rows.length > 1000 ? '<p class="muted">Se muestran 1.000; el CSV trae todos.</p>' : '');
+async function verShipments(z) {
+  modal('<h3>Shipments pendientes de armado · CPT ' + z.cpt + ' · ' + esc(z.zona) + '</h3><p>Cargando…</p>');
+  try {
+    const r = await traerShipments(z);
+    modal('<h3>Shipments pendientes de armado · CPT ' + z.cpt + ' · ' + esc(z.zona) + '</h3><p class="muted">' + N(r.rows.length) + (r.total != null ? ' de ' + N(r.total) : '') + ' shipments' + (r.warn ? ' · ⚠ ' + r.warn : '') + '</p><button class="primary" id="lvShipCsv">Exportar CSV</button>' + shipTable(r.rows));
+    $('lvShipCsv').onclick = () => csv(r.rows, 'shipments_' + z.zona + '_cpt' + z.cpt.replace(':', ''));
+  } catch (e) { modal('<h3>Shipments</h3><p>No se pudo traer la lista: ' + esc(e.message) + '</p>'); }
+}
+async function exportarShipments() {
+  const zs = zonas().filter(z => z.listos > 0 && (!live.cptFilter || z.cptIso === live.cptFilter));
+  if (!zs.length) { alert('No hay zonas con shipments pendientes de armado' + (live.cptFilter ? ' en ese CPT.' : '.')); return; }
+  let cancel = false; const rows = [], fallas = [];
+  for (let i = 0; i < zs.length && !cancel; i++) {
+    modal('<h3>Exportando shipments pendientes</h3><p>Zona ' + (i + 1) + ' de ' + zs.length + ': ' + esc(zs[i].zona) + ' (CPT ' + zs[i].cpt + ') · ' + N(rows.length) + ' shipments</p><button class="secondary" id="lvCancel">Cancelar</button>');
+    $('lvCancel').onclick = () => { cancel = true; };
+    try { rows.push(...(await traerShipments(zs[i])).rows); } catch { fallas.push(zs[i].zona + ' ' + zs[i].cpt); }
+    await new Promise(r => setTimeout(r, 300));
+  }
+  if (rows.length) csv(rows, 'shipments_pendientes' + (live.cptFilter ? '_cpt' + hora(live.cptFilter).replace(':', '') : '_todos'));
+  modal('<h3>Listo</h3><p>' + N(rows.length) + ' shipments de ' + zs.length + ' zonas' + (cancel ? ' (cancelado)' : '') + '.</p>' + (fallas.length ? '<p>⚠ Fallaron: ' + esc(fallas.join(', ')) + '</p>' : ''));
+}
+
+// ---------- consulta ----------
+async function refresh() {
+  if (!api() || live.busy) return;
+  live.busy = true; paintStatus();
+  const [fos, ed] = await Promise.all([api().fetchFos(SITE), api().fetchEasyDocking()]);
+  if (fos.ok) {
+    live.fos = fos.data; live.fosError = ''; live.fosNeedsLogin = false;
+    const s = fosSummary(); if (s) addSample(s.bipeados);
+  } else { live.fosError = fos.error; live.fosNeedsLogin = !!fos.needsLogin; }
+  if (ed.ok) {
+    try {
+      const bin = atob(ed.data.base64), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const file = new File([u8], 'easydocking_' + ed.data.date + '.xls');
+      const result = await onceWorker(REG_URL, { type: 'PROCESS_REGISTROS', file, day: ed.data.date });
+      live.ed = { ...result, date: ed.data.date, fetchedAt: ed.data.fetchedAt }; live.edError = ''; live.edNeedsLogin = false;
+    } catch (e) { live.edError = 'No se pudo procesar el Excel de EasyDocking: ' + e.message; }
+  } else { live.edError = ed.error; live.edNeedsLogin = !!ed.needsLogin; }
+  live.lastRun = new Date(); live.busy = false;
+  paint();
+}
+function schedule() {
+  clearInterval(live.timer);
+  const secs = Number(lsGet(LS.interval, 60)) || 60;
+  live.timer = setInterval(refresh, secs * 1000);
+}
+
+// ---------- pintado ----------
+function statusChip(label, ok, needsLogin, err, when) {
+  const cls = ok ? 'lv-chip ok' : needsLogin ? 'lv-chip warn' : err ? 'lv-chip bad' : 'lv-chip';
+  const txt = ok ? 'conectado' + (when ? ' · ' + new Date(when).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '') : needsLogin ? 'falta iniciar sesión' : err ? esc(err) : 'sin datos';
+  return '<span class="' + cls + '"><b>' + label + '</b> ' + txt + '</span>';
+}
+function paintStatus() {
+  const el = $('lvStatus'); if (!el) return;
+  el.innerHTML = statusChip('FOS', !!live.fos && !live.fosError, live.fosNeedsLogin, live.fosError, live.fos?.fetchedAt) +
+    statusChip('EasyDocking', !!live.ed && !live.edError, live.edNeedsLogin, live.edError, live.ed?.fetchedAt) +
+    (live.busy ? '<span class="lv-chip">Actualizando…</span>' : live.lastRun ? '<span class="muted">Última consulta ' + live.lastRun.toLocaleTimeString('es-AR', { hourCycle: 'h23' }) + '</span>' : '');
+}
+
+function kpi(label, value, sub, cls) {
+  return '<div class="kpi ' + (cls || '') + '"><span>' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+}
+
+function paintKpis() {
+  const fc = projection(), s = fosSummary(), arr = live.ed ? live.ed.packages : null, bip = s ? s.bipeados : null;
+  const hrs = hoursUntil(targetTime()), speed = realSpeed();
+  const need = fc && bip != null && hrs > 0 ? Math.max(0, fc - bip) / hrs : null;
+  return '<div class="kpi-grid lv-kpis">' +
+    kpi('Proyectado', fc ? N(fc) : '—', 'editable arriba') +
+    kpi('Arribados · EasyDocking', N(arr), arr != null && fc ? P(pct(arr, fc)) + ' del proyectado' : '') +
+    kpi('Bipeados · FOS', N(bip), bip != null && fc ? P(pct(bip, fc)) + ' del proyectado' : '') +
+    kpi('Arribado − bipeado', arr != null && bip != null ? N(arr - bip) : '—', 'paquetes en playa') +
+    kpi('Velocidad real · última hora', speed == null ? '—' : N(speed) + ' pza/h', speed == null ? 'se calcula con ≥15 min de lecturas' : 'según lecturas de FOS') +
+    kpi('Descarga necesaria por hora', need == null ? '—' : N(Math.ceil(need)) + ' pza/h', 'hasta ' + targetTime() + (need != null && speed != null ? ' · ' + (speed >= need ? 'en ritmo ✅' : 'debajo del ritmo ⚠') : ''), need != null && speed != null ? (speed >= need ? 'lv-kgood' : 'lv-kbad') : '') +
+    kpi('Piezas en HU cerrado', s ? N(s.enHuCerrado) : '—', s ? P(pct(s.enHuCerrado, s.bipeados)) + ' de lo bipeado' : '') +
+    kpi('OOT · día principal', s ? P(s.oot) : '—', s && s.ootParcial != null ? 'parcial ' + P(s.ootParcial) : '') +
+    '</div>' + (s ? '<p class="muted lv-note">Días de CPT sumados: ' + esc(s.dias.join(' · ')) + '</p>' : '');
+}
+
+function paintDescargas() {
+  const r = live.ed;
+  if (!r) return '<p class="muted">' + (live.edNeedsLogin ? 'Tocá «Conectar EasyDocking», iniciá sesión y cerrá esa ventana.' : live.edError ? esc(live.edError) : 'Esperando datos de EasyDocking…') + '</p>';
+  const fc = projection(), by = r.byHour || [], veh = r.vehiclesByHour || [];
+  const hours = []; for (let h = 0; h < 24; h++) if ((by[h] || 0) > 0 || (veh[h]?.veh || 0) > 0) hours.push(h);
+  if (!hours.length) return '<p class="muted">Todavía no hay descargas registradas hoy.</p>';
+  const max = Math.max(1, ...hours.map(h => by[h] || 0));
+  let acum = 0, vacum = 0;
+  const rows = hours.map(h => {
+    acum += by[h] || 0; vacum += veh[h]?.veh || 0;
+    return '<tr><td>' + String(h).padStart(2, '0') + ':00</td><td><div class="lv-bar"><i style="width:' + ((by[h] || 0) / max * 100).toFixed(1) + '%"></i><span>' + N(by[h] || 0) + '</span></div></td><td>' + N(acum) + '</td><td>' + (fc ? P(pct(acum, fc)) : '—') + '</td><td>' + N(veh[h]?.veh || 0) + '</td><td>' + N(veh[h]?.camioneta || 0) + '</td><td>' + N(veh[h]?.chasis || 0) + '</td><td>' + N(veh[h]?.semi || 0) + '</td><td>' + N(vacum) + '</td></tr>';
+  }).join('');
+  const tv = sum(veh, v => v?.veh);
+  return '<div class="kpi-grid lv-kpis">' + kpi('Paquetes descargados', N(r.packages), N(r.records) + ' registros') + kpi('Vehículos', N(tv), '') +
+    kpi('SPR', tv ? N(r.packages / tv) + ' pza/veh' : '—', 'paquetes ÷ vehículos') + kpi('Último registro', r.lastTs ? new Date(r.lastTs).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '—', 'EasyDocking ' + esc(r.date || '')) + '</div>' +
+    '<div class="scroll"><table class="lv-table"><tr><th>Hora</th><th>Paquetes</th><th>Acumulado</th><th>% proyectado</th><th>Vehículos</th><th>Camioneta</th><th>Chasis</th><th>Semi</th><th>Veh. acum.</th></tr>' + rows + '</table></div>';
+}
+
+function paintHu() {
+  if (!live.fos) return '<p class="muted">' + (live.fosNeedsLogin ? 'Tocá «Conectar FOS» e iniciá sesión con tu cuenta.' : live.fosError ? esc(live.fosError) : 'Esperando datos de FOS…') + '</p>';
+  const F = filas(); if (!F.length) return '<p class="muted">FOS no informó CPT para los días consultados.</p>';
+  const T = k => sum(F, f => f[k]);
+  const cpts = [...new Set(F.map(f => f.cptIso))];
+  const rows = F.map(f => '<tr class="lv-row" data-k="' + esc(f.key) + '"><td>' + (live.expanded.has(f.key) ? '▾ ' : '▸ ') + f.cpt + '</td><td class="lv-left">' + (f.ola ? '<i class="lv-dot" style="background:' + f.olaColor + '"></i>' + esc(f.ola) : '') + '</td>' +
+    '<td>' + N(f.piezas) + '</td><td>' + N(f.procesadas) + '</td><td>' + N(f.enHuCerrado) + '</td><td>' + N(f.pendHu) + '</td><td class="' + tone(f.avance) + '">' + P(f.avance) + '</td><td class="' + tone(f.oot) + '">' + P(f.oot) + '</td><td>' + N(f.listos) + '</td><td>' + N(f.husAbiertas) + '</td><td>' + N(f.husEnviadas) + '</td><td>' + N(f.atrasos) + '</td></tr>' +
+    (live.expanded.has(f.key) ? f.zonas.slice().sort((a, b) => b.pendHu - a.pendHu).map(z => '<tr class="lv-zone"><td>↳</td><td class="lv-left">' + esc(z.zona) + (z.listos ? ' <button class="smallbtn primary" data-ship="' + esc(f.key) + '||' + esc(z.zona) + '">📦 ' + N(z.listos) + '</button>' : '') + '</td><td>' + N(z.piezas) + '</td><td>' + N(z.procesadas) + '</td><td>' + N(z.enHuCerrado) + '</td><td>' + N(z.pendHu) + '</td><td>' + P(z.avance) + '</td><td>' + P(z.oot) + '</td><td>' + N(z.listos) + '</td><td>' + N(z.husAbiertas) + '</td><td>' + N(z.husEnviadas) + '</td><td>' + N(z.atrasos) + '</td></tr>').join('') : '')).join('');
+  return '<div class="lv-bar-tools">' +
+    '<label>Agrupar <select id="lvGroup"><option value="cptola"' + (live.groupBy === 'cptola' ? ' selected' : '') + '>CPT + ola</option><option value="cpt"' + (live.groupBy === 'cpt' ? ' selected' : '') + '>Solo CPT</option></select></label>' +
+    '<label>CPT para exportar <select id="lvCpt"><option value="">Todos</option>' + cpts.map(c => '<option value="' + c + '"' + (c === live.cptFilter ? ' selected' : '') + '>' + fecha(c) + ' ' + hora(c) + '</option>').join('') + '</select></label>' +
+    '<button class="smallbtn ghost" id="lvExpCpt">Exportar por CPT</button><button class="smallbtn ghost" id="lvExpZona">Exportar por zona</button><button class="smallbtn primary" id="lvExpShip">Exportar shipments pendientes</button>' +
+    '<span class="muted">Clic en un CPT para ver sus zonas · 📦 = shipments pendientes de armado</span></div>' +
+    '<div class="scroll lv-hu"><table class="lv-table"><tr><th>CPT</th><th>Ola</th><th>Piezas</th><th>Procesadas</th><th>En HU cerrado</th><th>Pend. HU</th><th>% Avance</th><th>OOT</th><th>Listos assembly</th><th>HUs abiertas</th><th>HUs enviadas</th><th>Atrasos</th></tr>' + rows +
+    '<tr class="lv-total"><td colspan="2">TOTAL</td><td>' + N(T('piezas')) + '</td><td>' + N(T('procesadas')) + '</td><td>' + N(T('enHuCerrado')) + '</td><td>' + N(T('pendHu')) + '</td><td>' + P(pct(T('enHuCerrado'), T('piezas'))) + '</td><td>' + P(pct(sum(F, f => f.oot * f.piezas / 100), T('piezas'))) + '</td><td>' + N(T('listos')) + '</td><td>' + N(T('husAbiertas')) + '</td><td>' + N(T('husEnviadas')) + '</td><td>' + N(T('atrasos')) + '</td></tr></table></div>';
+}
+
+function paintComparacion() {
+  const t = state.sites[SITE]?.tms, r = state.sites[SITE]?.registros, s = fosSummary();
+  if (!t && !r) return '<p class="muted">Cargá y procesá el TMS y/o Registros descarga de Soldati en Resumen ejecutivo para comparar lo en vivo con lo cargado a mano.</p>';
+  const row = (label, vivo, manual, nota) => '<tr><td class="lv-left">' + label + '</td><td>' + N(vivo) + '</td><td>' + N(manual) + '</td><td>' + (vivo != null && manual != null ? (vivo - manual >= 0 ? '+' : '') + N(vivo - manual) : '—') + '</td><td class="lv-left muted">' + nota + '</td></tr>';
+  return '<div class="scroll"><table class="lv-table"><tr><th>Indicador</th><th>En vivo</th><th>CSV cargado</th><th>Diferencia</th><th>Fuente</th></tr>' +
+    row('Bipeado / Inhub', s?.bipeados ?? null, t?.totalConPost ?? null, 'FOS (todos los días de CPT) vs TMS «Inhub c/Post CPT»') +
+    row('Paquetes descargados', live.ed?.packages ?? null, r?.packages ?? null, 'EasyDocking en vivo vs Registros descarga cargado') +
+    row('Vehículos', live.ed ? sum(live.ed.vehiclesByHour || [], v => v?.veh) : null, r ? sum(r.vehiclesByHour || [], v => v?.veh) : null, 'Mismo cálculo de Registros descarga') +
+    '</table></div><p class="muted lv-note">El CSV refleja el momento en que lo descargaste; lo en vivo, la última consulta. Si las reglas coinciden, la diferencia es lo que ingresó entre ambos momentos.</p>';
+}
+
+function paint() {
+  paintStatus();
+  const host = $('lvData'); if (!host) return;
+  const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
+  host.innerHTML =
+    '<article class="card"><h2>Indicadores en vivo</h2>' + paintKpis() + '</article>' +
+    '<article class="card"><h2>Descargas en vivo · EasyDocking</h2>' + paintDescargas() + '</article>' +
+    '<article class="card"><h2>Armado de HU por CPT · FOS</h2>' + paintHu() + '</article>' +
+    '<article class="card"><h2>En vivo vs CSV cargado</h2>' + paintComparacion() + '</article>';
+  const hu = host.querySelector('.lv-hu'); if (hu) hu.scrollTop = scroll;
+  host.querySelectorAll('tr.lv-row').forEach(tr => tr.onclick = () => { const k = tr.dataset.k; live.expanded.has(k) ? live.expanded.delete(k) : live.expanded.add(k); paint(); });
+  host.querySelectorAll('[data-ship]').forEach(b => b.onclick = ev => {
+    ev.stopPropagation(); const [k, zn] = b.dataset.ship.split('||'); const f = filas().find(x => x.key === k); const z = f?.zonas.find(x => x.zona === zn); if (z) verShipments(z);
+  });
+  const g = $('lvGroup'); if (g) g.onchange = () => { live.groupBy = g.value; live.expanded.clear(); paint(); };
+  const c = $('lvCpt'); if (c) c.onchange = () => { live.cptFilter = c.value; };
+  const e1 = $('lvExpCpt'); if (e1) e1.onclick = () => csv(filas().filter(f => !live.cptFilter || f.cptIso === live.cptFilter).map(COLS_CPT), 'vivo_hu_por_cpt');
+  const e2 = $('lvExpZona'); if (e2) e2.onclick = () => csv(zonas().filter(z => !live.cptFilter || z.cptIso === live.cptFilter).map(COLS_Z), 'vivo_hu_por_zona');
+  const e3 = $('lvExpShip'); if (e3) e3.onclick = exportarShipments;
+}
+
+// ---------- entrada ----------
+export function liveView() {
+  const host = $('liveView'); if (!host) return;
+  if (!api()) {
+    host.innerHTML = '<article class="card"><h2>Soldati · Monitor en vivo</h2><p>El monitor en vivo funciona en la <b>app de escritorio</b> (Monitor Inhub.exe), porque necesita conectarse a FOS y EasyDocking con tu sesión. En la versión web seguí usando las pestañas con los CSV.</p></article>';
+    return;
+  }
+  if (host.dataset.ready) { paint(); return; }
+  host.dataset.ready = '1';
+  const iv = Number(lsGet(LS.interval, 60)) || 60;
+  host.innerHTML =
+    '<article class="card lv-head"><div class="lv-title"><h2>Soldati · Monitor en vivo</h2><div id="lvStatus" class="lv-status"></div></div>' +
+    '<div class="lv-controls">' +
+    '<button class="primary" id="lvFos">Conectar FOS</button><button class="primary" id="lvEd">Conectar EasyDocking</button><button class="secondary" id="lvNow">Actualizar ahora</button>' +
+    '<label>Actualizar cada <select id="lvIv">' + [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']].map(([v, l]) => '<option value="' + v + '"' + (v === iv ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+    '<label>Proyectado <input id="lvFc" type="number" min="0" step="1000" value="' + (projection() || '') + '" placeholder="paquetes"></label>' +
+    '<span class="muted">Hora objetivo de descarga: ' + targetTime() + ' (se cambia en Operación)</span>' +
+    '</div><p class="muted lv-note">Las otras pestañas siguen funcionando con los CSV que cargás a mano. Esta pestaña consulta FOS y EasyDocking con tu sesión, sin guardar contraseñas.</p></article>' +
+    '<div id="lvData"></div>';
+  $('lvFos').onclick = () => api().connectFos();
+  $('lvEd').onclick = () => api().connectEasyDocking();
+  $('lvNow').onclick = () => refresh();
+  $('lvIv').onchange = e => { lsSet(LS.interval, Number(e.target.value)); schedule(); };
+  $('lvFc').onchange = e => { const n = Number(e.target.value); lsSet(LS.projection, n > 0 ? n : 0); paint(); };
+  paint();
+}
+
+export function initLive() {
+  if (live.started || !api()) return;
+  live.started = true;
+  api().onLoginClosed(() => setTimeout(refresh, 800));
+  api().onStatus(d => { if (d?.source === 'fos' && d.ok) setTimeout(refresh, 3000); });
+  liveView();
+  refresh();
+  schedule();
+}

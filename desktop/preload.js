@@ -1,0 +1,15 @@
+// Puente seguro entre la página del monitor y la app de escritorio.
+// Solo expone las consultas en vivo; la página no tiene acceso a Node ni a archivos.
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('liveApi', {
+  isDesktop: true,
+  connectFos: () => ipcRenderer.invoke('live:connect-fos'),
+  connectEasyDocking: () => ipcRenderer.invoke('live:connect-ed'),
+  fetchFos: site => ipcRenderer.invoke('live:fetch-fos', site),
+  fetchEasyDocking: () => ipcRenderer.invoke('live:fetch-ed'),
+  fosGet: url => ipcRenderer.invoke('live:fos-get', url),
+  version: () => ipcRenderer.invoke('live:app-version'),
+  onStatus: cb => { const l = (_e, d) => cb(d); ipcRenderer.on('live:status', l); return () => ipcRenderer.removeListener('live:status', l); },
+  onLoginClosed: cb => { const l = (_e, d) => cb(d); ipcRenderer.on('live:login-closed', l); return () => ipcRenderer.removeListener('live:login-closed', l); }
+});

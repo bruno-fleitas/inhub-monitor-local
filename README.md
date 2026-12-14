@@ -111,3 +111,26 @@ No requiere Python. Usa PowerShell, incluido normalmente en Windows.
 ## Regla de migración
 
 Cada cálculo migrado debe compararse contra el monitor actual antes de considerarse terminado.
+
+
+## App de escritorio (Monitor Inhub.exe) y Monitor en vivo
+
+La carpeta `desktop/` empaqueta este mismo monitor como app de Windows (Electron), sin instalación:
+
+- `desktop/main.js`: sirve el monitor desde `127.0.0.1` (puertos 17845–17855) y agrega las consultas en vivo.
+- `desktop/preload.js`: expone `window.liveApi` a la página (solo consultas; sin acceso a archivos).
+- `desktop/build-portable.py`: arma el `.zip` portable a partir de un motor Electron x64 descomprimido.
+- `js/views/live.js`: pestaña **Soldati · Monitor en vivo** (solo visible dentro de la app de escritorio).
+
+Fuentes en vivo (con la sesión de cada usuario; no se guardan contraseñas):
+
+| Dato | Fuente | Regla |
+|---|---|---|
+| Bipeados | FOS `report/v2/facility/ARXCF1` | Σ `summary.totalInhub` de los días de CPT siguientes (salteando domingo) hasta uno vacío |
+| Armado de HU por CPT/zona | FOS `cpts[].details[]` | % avance = `totalClosed / totalInhub`; OOT = `outOnTime / totalInhub` |
+| Shipments pendientes de armado | FOS `packages/readyForAssembly` | por CPT + zona, paginado |
+| Descargas por hora / vehículos | EasyDocking `locations/excel/<hoy>/<hoy>/xls` | mismo worker que *Registros descarga* (descarga + add, con CANT PAQUETES) |
+| Velocidad real | lecturas de bipeados guardadas | (último − hace ~1 h) / horas; requiere ≥ 15 min de lecturas |
+| Descarga necesaria por hora | proyectado − bipeados | ÷ horas hasta la hora objetivo de Operación (Soldati) |
+
+Las demás pestañas no cambian: siguen funcionando con los CSV cargados a mano. En la versión web la pestaña en vivo no aparece.
