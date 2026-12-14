@@ -25,8 +25,10 @@ const REG_URL = './workers/registros.worker.js?v=live-1';
 const LS = {
   projection: 'live_projection_' + SITE,
   interval: 'live_interval_' + SITE,
-  samples: 'live_samples_' + SITE
+  samples: 'live_samples_' + SITE,
+  adjust: 'live_adjust_' + SITE
 };
+const EXC_URL = './workers/exclusion.worker.js?v=live-2';
 
 const api = () => window.liveApi;
 const live = {
@@ -59,6 +61,48 @@ function hoursUntil(hhmm) {
   const [h, m] = String(hhmm).split(':').map(Number); const now = new Date();
   const end = new Date(now); end.setHours(h || 0, m || 0, 0, 0);
   return (end - now) / 3600000;
+}
+
+// ---------- ajuste del inhub (excluir post CPT) ----------
+// Inicio del inhub: se guarda siempre. Cantidad manual y archivo: valen solo para el día en que se cargaron.
+let excFile = null; // último archivo cargado (para recalcular si cambia la hora de inicio)
+function adj() {
+  const a = lsGet(LS.adjust, {}) || {}, today = todayIso(), same = a.day === today;
+  return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, manual: same ? Math.max(0, Number(a.manual) || 0) : 0, csv: same ? a.csv || null : null };
+}
+function saveAdj(patch) {
+  const a = lsGet(LS.adjust, {}) || {}, today = todayIso();
+  const base = a.day === today ? a : { startHour: a.startHour };
+  lsSet(LS.adjust, { ...base, ...patch, day: today });
+}
+const excluded = () => { const a = adj(); return a.manual + (a.csv?.count || 0); };
+// Paquetes de EasyDocking desde la hora de inicio del inhub
+function edFrom(r) {
+  const st = adj().startHour, by = r?.byHour || [], vh = r?.vehiclesByHour || [];
+  let pk = 0, veh = 0, prevPk = 0, prevVeh = 0;
+  for (let h = 0; h < 24; h++) { if (h >= st) { pk += by[h] || 0; veh += vh[h]?.veh || 0; } else { prevPk += by[h] || 0; prevVeh += vh[h]?.veh || 0; } }
+  return { pk, veh, prevPk, prevVeh };
+}
+async function procesarExclusion(file) {
+  const info = $('lvAdjInfo'); if (info) info.textContent = 'Leyendo ' + file.name + '…';
+  try {
+    const st = adj().startHour;
+    const r = await onceWorker(EXC_URL, { type: 'PROCESS_EXCLUSION', file, day: todayIso(), startHour: st }, p => { if (info) info.textContent = 'Leyendo ' + file.name + '… ' + Math.round(p * 100) + '%'; });
+    excFile = file;
+    saveAdj({ csv: { count: r.count, mode: r.mode, fileName: r.fileName, startHour: st, unicos: r.unicos, despues: r.despues, otrosDias: r.otrosDias, sinFecha: r.sinFecha, at: Date.now() } });
+  } catch (e) { if (info) info.textContent = '⚠ ' + e.message; return; }
+  paint();
+}
+function adjInfoText() {
+  const a = adj(), c = a.csv; const parts = [];
+  if (a.manual) parts.push('Cantidad manual: ' + N(a.manual));
+  if (c) {
+    parts.push(c.mode === 'tms'
+      ? 'Archivo «' + esc(c.fileName) + '»: ' + N(c.count) + ' shipments ingresados hoy antes de las ' + String(c.startHour).padStart(2, '0') + ':00 (de ' + N(c.unicos) + ' en el archivo; ' + N(c.despues) + ' desde la hora de inicio' + (c.otrosDias ? ', ' + N(c.otrosDias) + ' de otros días' : '') + (c.sinFecha ? ', ' + N(c.sinFecha) + ' sin fecha de ingreso' : '') + ')'
+      : 'Lista «' + esc(c.fileName) + '»: ' + N(c.count) + ' shipments únicos');
+    if (c.mode === 'tms' && c.startHour !== a.startHour) parts.push('⚠ el archivo se calculó con inicio ' + String(c.startHour).padStart(2, '0') + ':00; volvé a cargarlo');
+  }
+  return parts.length ? '<b>Total a excluir de los bipeados FOS: ' + N(excluded()) + '</b> · ' + parts.join(' · ') : 'Sin exclusiones cargadas para hoy.';
 }
 
 // ---------- velocidad real (muestras de bipeados) ----------
@@ -235,13 +279,15 @@ function kpi(label, value, sub, cls) {
 }
 
 function paintKpis() {
-  const fc = projection(), s = fosSummary(), arr = live.ed ? live.ed.packages : null, bip = s ? s.bipeados : null;
+  const fc = projection(), s = fosSummary(), arr = live.ed ? edFrom(live.ed).pk : null, exc = excluded();
+  const bipFos = s ? s.bipeados : null, bip = bipFos == null ? null : Math.max(0, bipFos - exc);
+  const st = String(adj().startHour).padStart(2, '0') + ':00';
   const hrs = hoursUntil(targetTime()), speed = realSpeed();
   const need = fc && bip != null && hrs > 0 ? Math.max(0, fc - bip) / hrs : null;
   return '<div class="kpi-grid lv-kpis">' +
     kpi('Proyectado', fc ? N(fc) : '—', 'editable arriba') +
-    kpi('Arribados · EasyDocking', N(arr), arr != null && fc ? P(pct(arr, fc)) + ' del proyectado' : '') +
-    kpi('Bipeados · FOS', N(bip), bip != null && fc ? P(pct(bip, fc)) + ' del proyectado' : '') +
+    kpi('Arribados · EasyDocking', N(arr), (arr != null && fc ? P(pct(arr, fc)) + ' del proyectado · ' : '') + 'desde ' + st) +
+    kpi('Bipeados · FOS' + (exc ? ' (ajustado)' : ''), N(bip), [bip != null && fc ? P(pct(bip, fc)) + ' del proyectado' : '', exc && bipFos != null ? 'FOS ' + N(bipFos) + ' − ' + N(exc) + ' excluidos' : ''].filter(Boolean).join(' · ')) +
     kpi('Arribado − bipeado', arr != null && bip != null ? N(arr - bip) : '—', 'paquetes en playa') +
     kpi('Velocidad real · última hora', speed == null ? '—' : N(speed) + ' pza/h', speed == null ? 'se calcula con ≥15 min de lecturas' : 'según lecturas de FOS') +
     kpi('Descarga necesaria por hora', need == null ? '—' : N(Math.ceil(need)) + ' pza/h', 'hasta ' + targetTime() + (need != null && speed != null ? ' · ' + (speed >= need ? 'en ritmo ✅' : 'debajo del ritmo ⚠') : ''), need != null && speed != null ? (speed >= need ? 'lv-kgood' : 'lv-kbad') : '') +
@@ -254,18 +300,20 @@ function paintDescargas() {
   const r = live.ed;
   if (!r) return '<p class="muted">' + (live.edNeedsLogin ? 'Tocá «Conectar EasyDocking», iniciá sesión y cerrá esa ventana.' : live.edError ? esc(live.edError) : 'Esperando datos de EasyDocking…') + '</p>';
   const fc = projection(), by = r.byHour || [], veh = r.vehiclesByHour || [];
-  const hours = []; for (let h = 0; h < 24; h++) if ((by[h] || 0) > 0 || (veh[h]?.veh || 0) > 0) hours.push(h);
-  if (!hours.length) return '<p class="muted">Todavía no hay descargas registradas hoy.</p>';
+  const st = adj().startHour, ef = edFrom(r);
+  const hours = []; for (let h = st; h < 24; h++) if ((by[h] || 0) > 0 || (veh[h]?.veh || 0) > 0) hours.push(h);
+  const prevNote = ef.prevPk || ef.prevVeh ? '<p class="muted lv-note">No se cuentan ' + N(ef.prevPk) + ' paquetes y ' + N(ef.prevVeh) + ' vehículos registrados antes de las ' + String(st).padStart(2, '0') + ':00 (inicio del inhub).</p>' : '';
+  if (!hours.length) return prevNote + '<p class="muted">Todavía no hay descargas registradas desde las ' + String(st).padStart(2, '0') + ':00.</p>';
   const max = Math.max(1, ...hours.map(h => by[h] || 0));
   let acum = 0, vacum = 0;
   const rows = hours.map(h => {
     acum += by[h] || 0; vacum += veh[h]?.veh || 0;
     return '<tr><td>' + String(h).padStart(2, '0') + ':00</td><td><div class="lv-bar"><i style="width:' + ((by[h] || 0) / max * 100).toFixed(1) + '%"></i><span>' + N(by[h] || 0) + '</span></div></td><td>' + N(acum) + '</td><td>' + (fc ? P(pct(acum, fc)) : '—') + '</td><td>' + N(veh[h]?.veh || 0) + '</td><td>' + N(veh[h]?.camioneta || 0) + '</td><td>' + N(veh[h]?.chasis || 0) + '</td><td>' + N(veh[h]?.semi || 0) + '</td><td>' + N(vacum) + '</td></tr>';
   }).join('');
-  const tv = sum(veh, v => v?.veh);
-  return '<div class="kpi-grid lv-kpis">' + kpi('Paquetes descargados', N(r.packages), N(r.records) + ' registros') + kpi('Vehículos', N(tv), '') +
-    kpi('SPR', tv ? N(r.packages / tv) + ' pza/veh' : '—', 'paquetes ÷ vehículos') + kpi('Último registro', r.lastTs ? new Date(r.lastTs).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '—', 'EasyDocking ' + esc(r.date || '')) + '</div>' +
-    '<div class="scroll"><table class="lv-table"><tr><th>Hora</th><th>Paquetes</th><th>Acumulado</th><th>% proyectado</th><th>Vehículos</th><th>Camioneta</th><th>Chasis</th><th>Semi</th><th>Veh. acum.</th></tr>' + rows + '</table></div>';
+  const tv = ef.veh, tp = ef.pk;
+  return '<div class="kpi-grid lv-kpis">' + kpi('Paquetes descargados', N(tp), 'desde las ' + String(st).padStart(2, '0') + ':00') + kpi('Vehículos', N(tv), '') +
+    kpi('SPR', tv ? N(tp / tv) + ' pza/veh' : '—', 'paquetes ÷ vehículos') + kpi('Último registro', r.lastTs ? new Date(r.lastTs).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '—', 'EasyDocking ' + esc(r.date || '')) + '</div>' +
+    prevNote + '<div class="scroll"><table class="lv-table"><tr><th>Hora</th><th>Paquetes</th><th>Acumulado</th><th>% proyectado</th><th>Vehículos</th><th>Camioneta</th><th>Chasis</th><th>Semi</th><th>Veh. acum.</th></tr>' + rows + '</table></div>';
 }
 
 function paintHu() {
@@ -290,14 +338,16 @@ function paintComparacion() {
   if (!t && !r) return '<p class="muted">Cargá y procesá el TMS y/o Registros descarga de Soldati en Resumen ejecutivo para comparar lo en vivo con lo cargado a mano.</p>';
   const row = (label, vivo, manual, nota) => '<tr><td class="lv-left">' + label + '</td><td>' + N(vivo) + '</td><td>' + N(manual) + '</td><td>' + (vivo != null && manual != null ? (vivo - manual >= 0 ? '+' : '') + N(vivo - manual) : '—') + '</td><td class="lv-left muted">' + nota + '</td></tr>';
   return '<div class="scroll"><table class="lv-table"><tr><th>Indicador</th><th>En vivo</th><th>CSV cargado</th><th>Diferencia</th><th>Fuente</th></tr>' +
-    row('Bipeado / Inhub', s?.bipeados ?? null, t?.totalConPost ?? null, 'FOS (todos los días de CPT) vs TMS «Inhub c/Post CPT»') +
-    row('Paquetes descargados', live.ed?.packages ?? null, r?.packages ?? null, 'EasyDocking en vivo vs Registros descarga cargado') +
-    row('Vehículos', live.ed ? sum(live.ed.vehiclesByHour || [], v => v?.veh) : null, r ? sum(r.vehiclesByHour || [], v => v?.veh) : null, 'Mismo cálculo de Registros descarga') +
+    row('Bipeado / Inhub', s ? Math.max(0, s.bipeados - excluded()) : null, t?.totalConPost ?? null, 'FOS ajustado (− exclusiones) vs TMS «Inhub c/Post CPT»') +
+    row('Paquetes descargados', live.ed ? edFrom(live.ed).pk : null, r ? edFrom(r).pk : null, 'EasyDocking en vivo vs Registros cargado, ambos desde la hora de inicio') +
+    row('Vehículos', live.ed ? edFrom(live.ed).veh : null, r ? edFrom(r).veh : null, 'Mismo cálculo, desde la hora de inicio') +
     '</table></div><p class="muted lv-note">El CSV refleja el momento en que lo descargaste; lo en vivo, la última consulta. Si las reglas coinciden, la diferencia es lo que ingresó entre ambos momentos.</p>';
 }
 
 function paint() {
   paintStatus();
+  const ai = $('lvAdjInfo'); if (ai) ai.innerHTML = adjInfoText();
+  const mi = $('lvExcN'); if (mi && document.activeElement !== mi) mi.value = adj().manual || '';
   const host = $('lvData'); if (!host) return;
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
@@ -335,12 +385,24 @@ export function liveView() {
     '<label>Proyectado <input id="lvFc" type="number" min="0" step="1000" value="' + (projection() || '') + '" placeholder="paquetes"></label>' +
     '<span class="muted">Hora objetivo de descarga: ' + targetTime() + ' (se cambia en Operación)</span>' +
     '</div><p class="muted lv-note">Las otras pestañas siguen funcionando con los CSV que cargás a mano. Esta pestaña consulta FOS y EasyDocking con tu sesión, sin guardar contraseñas.</p></article>' +
+    '<article class="card lv-adj"><h2>Ajuste del inhub · excluir post CPT</h2>' +
+    '<div class="lv-controls">' +
+    '<label>Inicio del inhub <select id="lvStart">' + Array.from({ length: 13 }, (_, h) => '<option value="' + h + '"' + (h === adj().startHour ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('') + '</select></label>' +
+    '<label>Excluir cantidad <input id="lvExcN" type="number" min="0" step="1" placeholder="piezas"></label>' +
+    '<label class="lv-file">Excluir por archivo <input id="lvExcFile" type="file" accept=".csv,.txt"></label>' +
+    '<button class="smallbtn ghost" id="lvExcClear">Quitar exclusiones de hoy</button>' +
+    '</div><p id="lvAdjInfo" class="lv-note"></p>' +
+    '<p class="muted lv-note">Archivo: CSV del TMS (cuenta los shipments con «Inbound Date Included» de hoy antes de la hora de inicio) o una lista de números de shipment (excluye todos). Se resta de los bipeados de FOS. Las descargas de EasyDocking se cuentan desde la hora de inicio. Lo cargado vale solo para hoy.</p></article>' +
     '<div id="lvData"></div>';
   $('lvFos').onclick = () => api().connectFos();
   $('lvEd').onclick = () => api().connectEasyDocking();
   $('lvNow').onclick = () => refresh();
   $('lvIv').onchange = e => { lsSet(LS.interval, Number(e.target.value)); schedule(); };
   $('lvFc').onchange = e => { const n = Number(e.target.value); lsSet(LS.projection, n > 0 ? n : 0); paint(); };
+  $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); if (excFile && adj().csv?.mode === 'tms') procesarExclusion(excFile); else paint(); };
+  $('lvExcN').onchange = e => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); saveAdj({ manual: n }); paint(); };
+  $('lvExcFile').onchange = e => { const f = e.target.files?.[0]; if (f) procesarExclusion(f); e.target.value = ''; };
+  $('lvExcClear').onclick = () => { if (!confirm('¿Quitar la cantidad manual y el archivo de exclusión de hoy?')) return; excFile = null; saveAdj({ manual: 0, csv: null }); paint(); };
   paint();
 }
 

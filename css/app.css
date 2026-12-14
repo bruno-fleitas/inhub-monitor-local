@@ -904,3 +904,6 @@ th,td,th:first-child,td:first-child{text-align:center;padding:5px 6px}
 .lv-modal{position:fixed;inset:0;background:#0f172acc;display:none;align-items:center;justify-content:center;z-index:9999}
 .lv-modal-box{background:#fff;border-radius:14px;padding:18px 20px;width:min(1100px,94vw);max-height:88vh;overflow:auto;position:relative}
 .lv-modal-box h3{margin:0 0 8px;padding-right:90px}.lv-x{position:absolute;right:14px;top:14px}
+.lv-adj .lv-controls input[type=number]{width:120px}
+.lv-file input{font-size:12px}
+#lvAdjInfo{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:8px 10px}

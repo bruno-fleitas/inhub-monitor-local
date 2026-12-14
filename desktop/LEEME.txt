@@ -16,6 +16,13 @@ PESTAÑA "SOLDATI · MONITOR EN VIVO"
 - Se actualiza solo cada 1 minuto (se puede cambiar). "Actualizar ahora" fuerza una consulta.
 - No se guarda ninguna contraseña de FOS ni de EasyDocking en la app.
 
+AJUSTE DEL INHUB (EXCLUIR POST CPT)
+- "Inicio del inhub" (por defecto 09:00): las descargas de EasyDocking se cuentan desde esa hora.
+- "Excluir cantidad": un número de piezas que se resta de los bipeados de FOS.
+- "Excluir por archivo": CSV del TMS (resta los shipments ingresados hoy antes de la hora de inicio)
+  o una lista con números de shipment (resta todos). Se usa un archivo por vez; el último reemplaza al anterior.
+- Lo cargado vale solo para el día; al día siguiente arranca en cero.
+
 LAS DEMÁS PESTAÑAS
 - Funcionan igual que la versión web: cargás los CSV/Excel a mano y procesás.
 - En "En vivo vs CSV cargado" (dentro de la pestaña en vivo) se comparan ambos.
