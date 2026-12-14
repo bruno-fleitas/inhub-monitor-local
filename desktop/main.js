@@ -174,7 +174,13 @@ function openFosLogin() {
 async function edPage() {
   if (!edWorker || edWorker.isDestroyed()) { edWorker = hiddenWindow(ED_PARTITION); edWorker.on('closed', () => { edWorker = null; }); }
   if (!edWorker.webContents.getURL().startsWith(ED_ORIGIN)) {
-    await withTimeout(edWorker.loadURL(ED_LOGIN_URL), TIMEOUT_MS, 'EasyDocking tardó demasiado en abrir.');
+    // La página de EasyDocking a veces tarda en terminar de cargar. Alcanza con que esté abierta
+    // en su dominio (la sesión ya está guardada), así que no se corta por una carga lenta.
+    try { await withTimeout(edWorker.loadURL(ED_LOGIN_URL), 45000, 'EasyDocking tardó demasiado en abrir.'); }
+    catch (e) {
+      await new Promise(r => setTimeout(r, 1500));
+      if (!edWorker || edWorker.isDestroyed() || !edWorker.webContents.getURL().startsWith(ED_ORIGIN)) throw e;
+    }
   }
   return edWorker.webContents;
 }
@@ -219,7 +225,14 @@ const wrap = fn => async (_e, ...args) => {
 ipcMain.handle('live:connect-fos', () => { openFosLogin(); return { ok: true }; });
 ipcMain.handle('live:connect-ed', () => { openEdLogin(); return { ok: true }; });
 ipcMain.handle('live:fetch-fos', wrap(site => fetchFosReports(site)));
-ipcMain.handle('live:fetch-ed', wrap(() => fetchEasyDocking()));
+ipcMain.handle('live:fetch-ed', wrap(async () => {
+  try { return await fetchEasyDocking(); }
+  catch (e) {
+    if (/^SIN_SESION/.test(e.message)) throw e;
+    await new Promise(r => setTimeout(r, 3000));   // un reintento ante demoras o cortes momentáneos
+    return fetchEasyDocking();
+  }
+}));
 ipcMain.handle('live:fos-get', wrap(url => {
   if (typeof url !== 'string' || !url.startsWith(FOS_ORIGIN + '/api/monitor/')) throw new Error('Dirección no permitida');
   return fosGet(url);

@@ -277,7 +277,8 @@ function schedule() {
 // ---------- pintado ----------
 function statusChip(label, ok, needsLogin, err, when) {
   const cls = ok ? 'lv-chip ok' : needsLogin ? 'lv-chip warn' : err ? 'lv-chip bad' : 'lv-chip';
-  const txt = ok ? 'conectado' + (when ? ' · ' + new Date(when).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '') : needsLogin ? 'falta iniciar sesión' : err ? esc(err) : 'sin datos';
+  const hh = when ? new Date(when).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '';
+  const txt = ok ? 'conectado' + (hh ? ' · ' + hh : '') : needsLogin ? 'falta iniciar sesión' : err ? esc(err) + (hh ? ' · se muestran los datos de las ' + hh : '') + ' · reintenta solo' : 'sin datos';
   return '<span class="' + cls + '"><b>' + label + '</b> ' + txt + '</span>';
 }
 function paintStatus() {
