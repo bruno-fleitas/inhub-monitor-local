@@ -935,3 +935,9 @@ th,td,th:first-child,td:first-child{text-align:center;padding:5px 6px}
 .lv-con-grid{display:grid;grid-template-columns:minmax(300px,1fr) minmax(360px,1.2fr);gap:14px;align-items:start}
 @media(max-width:1100px){.lv-con-grid{grid-template-columns:1fr}}
 .lv-con-strip{display:grid;grid-template-columns:1fr;gap:10px}
+/* ajustes: que el panel de velocidades no se corte en ventanas angostas */
+.lv-oc-table{table-layout:fixed;width:calc(100% - 28px);margin:0 14px;border-spacing:5px}
+.lv-oc-table td{font-size:clamp(13px,1.25vw,19px);white-space:normal;line-height:1.15;overflow-wrap:anywhere}
+.lv-oc-table td:nth-child(1){width:46%}.lv-oc-table td:nth-child(2){width:31%}.lv-oc-table td:nth-child(3){width:23%}
+.lv-oc-brand b,.lv-oc-brand span{font-size:clamp(22px,2.2vw,32px)}
+.lv-ubadge{display:inline-block;min-width:34px;padding:3px 10px;border-radius:999px;background:#1e3a5f;color:#93c5fd;font-weight:800}

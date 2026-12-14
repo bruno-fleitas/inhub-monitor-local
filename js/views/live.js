@@ -334,47 +334,50 @@ function paintSpeed() {
 }
 // Dibuja el panel en un canvas para copiarlo como imagen (WhatsApp, mail, etc.)
 function speedCanvas() {
-  const d = speedData(), sc = 2, W = 600, rowH = 40, gap = 6;
+  const d = speedData(), sc = 2, W = 640, rowH = 44, gap = 6, M = 20;
   const rows = [...d.rows, null, ['Velocidad Real', N0(d.real), diffTxt(d.diff)]];
-  const H = 70 + 60 + rows.length * (rowH + gap) + 16;
+  const H = 140 + rows.length * (rowH + gap) + 14;
   const c = document.createElement('canvas'); c.width = W * sc; c.height = H * sc;
   const g = c.getContext('2d'); g.scale(sc, sc);
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
   g.textBaseline = 'middle'; g.textAlign = 'center';
-  g.fillStyle = '#f6d33c'; g.font = 'bold 22px Arial'; g.fillText('Últ. Actualización', W / 2, 26);
-  g.fillStyle = '#5fd39a'; g.fillRect(0, 50, W, 3);
-  g.fillStyle = '#fff'; g.font = 'bold 34px Arial'; g.textAlign = 'right'; g.fillText(d.when, W / 2 - 10, 92);
-  g.textAlign = 'left'; g.fillText('OCASA ↗', W / 2 + 20, 92);
-  const cols = [[20, 250], [276, 260], [542, 0]]; // x, ancho
-  cols[2][1] = W - 20 - cols[2][0];
-  let y = 130;
+  g.fillStyle = '#f6d33c'; g.font = 'bold 24px Arial'; g.fillText('Últ. Actualización', W / 2, 28);
+  g.fillStyle = '#5fd39a'; g.fillRect(0, 54, W, 3);
+  g.fillStyle = '#fff'; g.font = 'bold 36px Arial'; g.textAlign = 'right'; g.fillText(d.when, W / 2 - 12, 98);
+  g.textAlign = 'left'; g.fillText('OCASA ↗', W / 2 + 18, 98);
+  // anchos: etiqueta 47 % · valor 30 % · % / diferencia 23 %
+  const inner = W - 2 * M - 2 * gap, w0 = Math.round(inner * 0.47), w1 = Math.round(inner * 0.30), w2 = inner - w0 - w1;
+  const xs = [[M, w0], [M + w0 + gap, w1], [M + w0 + w1 + 2 * gap, w2]];
+  let y = 136;
   rows.forEach((r, i) => {
     if (!r) { y += rowH / 2; return; }
     const last = i === rows.length - 1;
     r.forEach((txt, j) => {
-      if (last && j === 2 && !txt) return;
-      const [x, w] = j === 2 && !last ? [cols[2][0], cols[2][1]] : cols[j];
-      if (last && j === 2) { g.fillStyle = d.diff == null ? '#555' : d.diff >= 0 ? '#16a34a' : '#dc2626'; } else g.fillStyle = '#555';
+      const [x, w] = xs[j];
+      g.fillStyle = last && j === 2 ? (d.diff == null ? '#555' : d.diff >= 0 ? '#16a34a' : '#dc2626') : '#555';
       g.fillRect(x, y, w, rowH);
-      g.fillStyle = last && j === 2 ? '#fff' : '#f6d33c'; g.font = 'bold ' + (j === 0 ? 20 : 22) + 'px Arial'; g.textAlign = 'center';
-      g.fillText(txt, x + w / 2, y + rowH / 2 + 1);
+      g.fillStyle = last && j === 2 ? '#fff' : '#f6d33c';
+      let size = 22; g.font = 'bold ' + size + 'px Arial';
+      while (g.measureText(txt).width > w - 12 && size > 12) { size--; g.font = 'bold ' + size + 'px Arial'; }
+      g.textAlign = 'center'; g.fillText(txt, x + w / 2, y + rowH / 2 + 1);
     });
     y += rowH + gap;
   });
   return c;
 }
-async function copySpeedImage() {
-  const msg = $('lvCopyMsg');
+async function copyCanvas(canvas, msgId, fileName) {
+  const msg = $(msgId);
   try {
-    const blob = await new Promise(r => speedCanvas().toBlob(r, 'image/png'));
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
     if (msg) msg.textContent = 'Imagen copiada ✔ (pegala con Ctrl+V)';
   } catch (e) {
-    const a = document.createElement('a'); a.href = speedCanvas().toDataURL('image/png'); a.download = 'velocidades_' + new Date().toTimeString().slice(0, 5).replace(':', '') + '.png'; a.click();
+    const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = fileName + '_' + new Date().toTimeString().slice(0, 5).replace(':', '') + '.png'; a.click();
     if (msg) msg.textContent = 'No se pudo copiar; se descargó la imagen.';
   }
   setTimeout(() => { if (msg) msg.textContent = ''; }, 4000);
 }
+const copySpeedImage = () => copyCanvas(speedCanvas(), 'lvCopyMsg', 'velocidades');
 async function copySpeedText() {
   const d = speedData();
   const txt = ['Últ. Actualización ' + d.when, ...d.rows.map(r => r[0] + ': ' + r[1] + (r[2] && r[2] !== '%' ? ' (' + r[2] + ')' : '')), 'Velocidad Real: ' + N0(d.real) + (d.diff != null ? ' (' + diffTxt(d.diff) + ' vs objetivo)' : '')].join('\n');
@@ -404,23 +407,96 @@ function huRowsFos() {
   const tot = rows.reduce((a, r) => { for (const k of ['etiquetado', 'abierto', 'cerrado', 'pendiente']) a[k] += r[k]; return a; }, { etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 });
   return { rows, tot, air, day: main.day };
 }
-function paintHuControl() {
-  const h = huRowsFos();
-  if (!h) return '<section class="hu-dashboard lv-hudash"><p class="muted">' + (live.fosNeedsLogin ? 'Tocá «Conectar FOS» e iniciá sesión.' : live.fosError ? esc(live.fosError) : 'Esperando datos de FOS…') + '</p></section>';
-  const obj = Number(huConfig(SITE).objective) || 65, P2 = v => pf.format(v) + '%';
-  const av = x => x.etiquetado ? pct(x.abierto + x.cerrado, x.etiquetado) : 0;
-  const upd = live.fos?.fetchedAt ? new Date(live.fos.fetchedAt).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '-';
-  const t = h.tot, a = h.air;
-  return '<section class="hu-dashboard lv-hudash"><div class="hu-kpi-panel"><table class="hu-summary"><tr class="hu-summary-update"><td colspan="4">Última actualización &nbsp;<span class="hu-update-time">' + upd + '</span></td></tr>' +
-    '<tr><td>TOTAL Piezas</td><td>' + nf.format(t.etiquetado) + '</td></tr><tr><td>Piezas con HU Abierto</td><td>' + nf.format(t.abierto) + '</td></tr><tr><td>Piezas HU Cerrado</td><td>' + nf.format(t.cerrado) + '</td></tr><tr><td>Piezas Pendientes de HU</td><td>' + nf.format(t.pendiente) + '</td></tr></table>' +
-    '<div class="hu-big ' + huTone(av(t), obj) + '">' + P2(av(t)) + '</div></div>' +
-    (adj().excludeAir ? '' : '<section class="hu-air-compact"><h3>Armado de HU · MELI Air</h3><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th></tr><tr class="hu-air-row"><td>00:00</td><td>' + nf.format(a.etiquetado) + '</td><td>' + nf.format(a.abierto) + '</td><td>' + nf.format(a.cerrado) + '</td><td>' + nf.format(a.pendiente) + '</td><td><span class="hu-pill ' + huTone(av(a), obj) + '">' + P2(av(a)) + '</span></td></tr></table></section>') +
-    '<div class="hu-titlebar">CONTROL - CPT / XD</div><h3>Armado de HU · General (sin MELI Air)</h3>' +
-    '<div class="hu-scroll hu-cpt-full"><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>% Share</th></tr>' +
-    h.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td><td><span class="hu-pill ' + huTone(av(x), obj) + '">' + P2(av(x)) + '</span></td><td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td></tr>').join('') +
-    '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td><td>' + P2(av(t)) + '</td><td>100,00%</td></tr></table></div>' +
-    '<p class="lv-oc-foot">Fuente FOS en vivo · día de CPT ' + esc(h.day) + ' · colores según «Verde desde» de Control HU (' + pf.format(obj) + '%). FOS no informa usuarios conectados.</p></section>';
+// Conectados por CPT (CSV TMS de Soldati, mismas funciones que Control HU; CPT = número del maestro de SubCA)
+function usersByCpt() {
+  const t = state.sites[SITE]?.tms; if (!t?.hu) return null;
+  const sp = huSeparateAir(t), rows = huCptRows(SITE, sp.normal);
+  return {
+    m: new Map(rows.map(r => [String(r.cpt), r.users.size])),
+    uniq: new Set(huActiveUsers(SITE, sp.normal).map(x => x.user)).size,
+    dup: rows.reduce((n, r) => n + r.users.size, 0),
+    air: new Set(huActiveUsers(SITE, sp.meli).map(x => x.user)).size,
+    at: t.hu.maxOutTs
+  };
 }
+function huViewData() {
+  const h = huRowsFos(); if (!h) return null;
+  const obj = Number(huConfig(SITE).objective) || 65, u = usersByCpt(), mode = hucfg().mode;
+  const av = x => x.etiquetado ? pct(x.abierto + x.cerrado, x.etiquetado) : 0;
+  const users = cpt => u ? (u.m.get(String(cpt)) ?? 0) : null;
+  const totalUsers = u ? (mode === 'byCpt' ? u.dup : u.uniq) : null;
+  const upd = live.fos?.fetchedAt ? new Date(live.fos.fetchedAt).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '-';
+  return { ...h, obj, u, mode, av, users, totalUsers, upd, showAir: !adj().excludeAir };
+}
+function paintHuControl() {
+  const v = huViewData();
+  if (!v) return '<section class="hu-dashboard lv-hudash"><p class="muted">' + (live.fosNeedsLogin ? 'Tocá «Conectar FOS» e iniciá sesión.' : live.fosError ? esc(live.fosError) : 'Esperando datos de FOS…') + '</p></section>';
+  const P2 = x => pf.format(x) + '%', t = v.tot, a = v.air, uN = x => x == null ? '—' : nf.format(x);
+  const pill = x => '<span class="hu-pill ' + huTone(v.av(x), v.obj) + '">' + P2(v.av(x)) + '</span>';
+  const ub = x => '<span class="lv-ubadge">' + uN(x) + '</span>';
+  return '<section class="hu-dashboard lv-hudash"><div class="hu-kpi-panel"><table class="hu-summary"><tr class="hu-summary-update"><td colspan="4">Última actualización &nbsp;<span class="hu-update-time">' + v.upd + '</span></td></tr>' +
+    '<tr><td>TOTAL Piezas</td><td>' + nf.format(t.etiquetado) + '</td></tr><tr><td>Piezas con HU Abierto</td><td>' + nf.format(t.abierto) + '</td></tr><tr><td>Piezas HU Cerrado</td><td>' + nf.format(t.cerrado) + '</td></tr><tr><td>Piezas Pendientes de HU</td><td>' + nf.format(t.pendiente) + '</td></tr></table>' +
+    '<div class="hu-big ' + huTone(v.av(t), v.obj) + '">' + P2(v.av(t)) + '</div></div>' +
+    (v.showAir ? '<section class="hu-air-compact"><h3>Armado de HU · MELI Air</h3><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>Users activos</th></tr><tr class="hu-air-row"><td>00:00</td><td>' + nf.format(a.etiquetado) + '</td><td>' + nf.format(a.abierto) + '</td><td>' + nf.format(a.cerrado) + '</td><td>' + nf.format(a.pendiente) + '</td><td>' + pill(a) + '</td><td>' + ub(v.u ? v.u.air : null) + '</td></tr></table></section>' : '') +
+    '<div class="hu-titlebar">CONTROL - CPT / XD</div><h3>Armado de HU · General (sin MELI Air)</h3>' +
+    '<div class="hu-scroll hu-cpt-full"><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>% Share</th><th>Users activos</th></tr>' +
+    v.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td><td>' + pill(x) + '</td><td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td><td>' + ub(v.users(x.cpt)) + '</td></tr>').join('') +
+    '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td><td>' + P2(v.av(t)) + '</td><td>100,00%</td><td>' + ub(v.totalUsers) + '</td></tr></table></div>' +
+    '<p class="lv-oc-foot">Piezas: FOS en vivo (día de CPT ' + esc(v.day) + '). Users activos: ' + (v.u ? 'CSV TMS cargado, actividad hasta ' + new Date(v.u.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) + ' · total ' + (v.mode === 'byCpt' ? 'con duplicados (por CPT)' : 'sin duplicados') : 'cargá el TMS de Soldati para verlos') + '. Colores según «Verde desde» (' + pf.format(v.obj) + '%).</p>' +
+    '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button><span id="lvCopyHuMsg" class="muted"></span></div></section>';
+}
+// Imagen del Control HU (mismo contenido que el panel)
+function huCanvas() {
+  const v = huViewData(); if (!v) return null;
+  const sc = 2, W = 1000, M = 20, rh = 34, t = v.t ?? v.tot, a = v.air, P2 = x => pf.format(x) + '%', uN = x => x == null ? '—' : nf.format(x);
+  const rows = v.rows.length + 2, H = 60 + 4 * 38 + 16 + (v.showAir ? 3 * rh + 30 : 0) + 50 + rows * rh + 20;
+  const c = document.createElement('canvas'); c.width = W * sc; c.height = H * sc;
+  const g = c.getContext('2d'); g.scale(sc, sc); g.textBaseline = 'middle';
+  const good = x => v.av(x) >= v.obj;
+  g.fillStyle = '#0b1220'; g.fillRect(0, 0, W, H);
+  const txt = (s, x, y, o = {}) => { g.font = (o.bold === false ? '' : 'bold ') + (o.size || 15) + 'px Arial'; g.fillStyle = o.color || '#e5e7eb'; g.textAlign = o.align || 'center'; g.fillText(s, x, y); };
+  // encabezado
+  g.fillStyle = '#111a2e'; g.fillRect(M, M, 640, 40); g.strokeStyle = '#334155'; g.strokeRect(M, M, 640, 40);
+  txt('Última actualización', M + 250, M + 20, { size: 17 }); txt(v.upd, M + 420, M + 20, { size: 22, color: '#facc15' });
+  const sum = [['TOTAL Piezas', t.etiquetado], ['Piezas con HU Abierto', t.abierto], ['Piezas HU Cerrado', t.cerrado], ['Piezas Pendientes de HU', t.pendiente]];
+  sum.forEach(([l, n], i) => { const y = M + 40 + i * 38; g.fillStyle = '#111a2e'; g.fillRect(M, y, 640, 38); g.strokeRect(M, y, 640, 38); txt(l, M + 250, y + 19, { size: 17 }); txt(nf.format(n), M + 630, y + 19, { size: 20, align: 'right' }); });
+  const bx = M + 650, bw = W - M - bx, bh = 40 + 4 * 38;
+  g.fillStyle = good(t) ? '#123524' : '#3b1d24'; g.fillRect(bx, M, bw, bh);
+  txt(P2(v.av(t)), bx + bw / 2, M + bh / 2, { size: 44, color: good(t) ? '#4ade80' : '#f87171' });
+  let y = M + bh + 16;
+  // tabla genérica
+  const table = (cols, data, yy) => {
+    const ws = cols.map(c => c[1]), tw = ws.reduce((p, q) => p + q, 0), sx = (W - tw) / 2;
+    const row = (cells, ry, style) => {
+      let x = sx;
+      cells.forEach((cell, i) => {
+        g.fillStyle = style.bg; g.fillRect(x, ry, ws[i], rh); g.strokeStyle = '#1f2a44'; g.strokeRect(x, ry, ws[i], rh);
+        if (cell && typeof cell === 'object') {
+          const pw = Math.min(ws[i] - 16, 100); g.fillStyle = cell.ok ? '#14532d' : '#4c1d24'; g.beginPath(); g.roundRect ? g.roundRect(x + (ws[i] - pw) / 2, ry + 6, pw, rh - 12, 10) : g.rect(x + (ws[i] - pw) / 2, ry + 6, pw, rh - 12); g.fill();
+          txt(cell.t, x + ws[i] / 2, ry + rh / 2, { size: 15, color: cell.ok ? '#4ade80' : '#f87171' });
+        } else txt(String(cell ?? ''), x + ws[i] / 2, ry + rh / 2, { size: style.size || 15, color: (style.colColor && style.colColor[i]) || style.color });
+        x += ws[i];
+      });
+    };
+    row(cols.map(c => c[0]), yy, { bg: '#1e293b', color: '#cbd5e1', size: 13 }); yy += rh;
+    data.forEach((d, i) => { row(d.cells, yy, { bg: d.total ? '#0f172a' : i % 2 ? '#111a2e' : '#0f1729', color: d.total ? '#7dd3fc' : '#e5e7eb', colColor: d.total ? null : { 4: '#fbbf24' } }); yy += rh; });
+    return yy;
+  };
+  const pillOf = x => ({ t: P2(v.av(x)), ok: good(x) });
+  if (v.showAir) {
+    txt('Armado de HU · MELI Air', W / 2, y + 10, { size: 16 }); y += 24;
+    y = table([['CPT', 90], ['Etiquetado', 120], ['HU-Abierto', 120], ['HU-Cerrado', 120], ['Pend. HU', 110], ['% Avance', 130], ['Users activos', 120]],
+      [{ cells: ['00:00', nf.format(a.etiquetado), nf.format(a.abierto), nf.format(a.cerrado), nf.format(a.pendiente), pillOf(a), uN(v.u ? v.u.air : null)] }], y) + 10;
+  }
+  g.fillStyle = '#111a2e'; g.fillRect(M, y, W - 2 * M, 34); g.fillStyle = '#3b82f6'; g.fillRect(M, y, 5, 34);
+  txt('CONTROL - CPT / XD', W / 2, y + 17, { size: 15 }); y += 44;
+  txt('Armado de HU · General (sin MELI Air)', M, y, { size: 14, align: 'left' }); y += 14;
+  table([['CPT', 80], ['Etiquetado', 125], ['HU-Abierto', 125], ['HU-Cerrado', 125], ['Pend. HU', 115], ['% Avance', 140], ['% Share', 110], ['Users activos', 130]],
+    [...v.rows.map(x => ({ cells: [String(x.cpt), nf.format(x.etiquetado), nf.format(x.abierto), nf.format(x.cerrado), nf.format(x.pendiente), pillOf(x), P2(pct(x.etiquetado, t.etiquetado)), uN(v.users(x.cpt))] })),
+     { total: true, cells: ['Total', nf.format(t.etiquetado), nf.format(t.abierto), nf.format(t.cerrado), nf.format(t.pendiente), P2(v.av(t)), '100,00%', uN(v.totalUsers)] }], y);
+  return c;
+}
+const copyHuImage = () => { const c = huCanvas(); if (c) copyCanvas(c, 'lvCopyHuMsg', 'control_hu'); };
 
 // ---------- conectados necesarios (como «Datos operativos» de Control HU) ----------
 // Avance: FOS en vivo. Conectados: CSV de TMS de Soldati cargado (sin duplicados / por CPT) o número manual.
@@ -567,6 +643,7 @@ function paint() {
   const e2 = $('lvExpZona'); if (e2) e2.onclick = () => csv(zonas().filter(z => !live.cptFilter || z.cptIso === live.cptFilter).map(COLS_Z), 'vivo_hu_por_zona');
   const e3 = $('lvExpShip'); if (e3) e3.onclick = exportarShipments;
   const ci = $('lvCopyImg'); if (ci) ci.onclick = copySpeedImage;
+  const ch = $('lvCopyHu'); if (ch) ch.onclick = copyHuImage;
   const bind = (id, key, conv) => { const el = $(id); if (el) el.onchange = () => { saveHucfg({ [key]: conv(el.value) }); setTimeout(paint, 0); }; };
   bind('lvHuPct', 'targetPct', Number); bind('lvHuTime', 'targetTime', v => v); bind('lvHuProd', 'prod', Number);
   bind('lvHuMode', 'mode', v => v); bind('lvHuManual', 'manual', v => Math.max(0, Math.round(Number(v) || 0)));
