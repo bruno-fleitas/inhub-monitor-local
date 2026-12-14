@@ -926,3 +926,12 @@ th,td,th:first-child,td:first-child{text-align:center;padding:5px 6px}
 .lv-hudash .hu-cpt-full{max-height:none}
 .lv-check{gap:6px;font-weight:700}
 .lv-check input{width:18px;height:18px}
+/* Monitor en vivo · conectados necesarios */
+.lv-con{margin-top:14px}
+.lv-con h3{margin:0 0 10px}
+.lv-con-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:12px}
+.lv-con-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#cbd5e1;font-weight:700}
+.lv-con-form input,.lv-con-form select{padding:7px 8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#f8fafc;min-width:120px}
+.lv-con-grid{display:grid;grid-template-columns:minmax(300px,1fr) minmax(360px,1.2fr);gap:14px;align-items:start}
+@media(max-width:1100px){.lv-con-grid{grid-template-columns:1fr}}
+.lv-con-strip{display:grid;grid-template-columns:1fr;gap:10px}

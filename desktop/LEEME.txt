@@ -24,6 +24,12 @@ AJUSTE DEL INHUB (EXCLUIR POST CPT)
   o una lista con números de shipment (resta todos). Se usa un archivo por vez; el último reemplaza al anterior.
 - Lo cargado vale solo para el día; al día siguiente arranca en cero.
 
+CONECTADOS NECESARIOS
+- Objetivo de avance %, hora objetivo y productividad por persona: editables en la pestaña en vivo.
+- Conectados: salen del CSV de TMS de Soldati cargado (Sin duplicados / Con duplicados por CPT),
+  o se escriben a mano (si hay número a mano, se usa ese). FOS no informa usuarios conectados.
+- El avance (piezas en HU abierto + cerrado) sale de FOS en vivo.
+
 LAS DEMÁS PESTAÑAS
 - Funcionan igual que la versión web: cargás los CSV/Excel a mano y procesás.
 - En "En vivo vs CSV cargado" (dentro de la pestaña en vivo) se comparan ambos.

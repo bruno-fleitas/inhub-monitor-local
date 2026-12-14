@@ -18,7 +18,8 @@ import { nf, pf, pct, esc } from '../core/formatters.js';
 import { state } from '../core/state.js';
 import { onceWorker } from '../core/workers.js';
 import { huConfig } from '../core/config.js';
-import { huTone } from '../domain/tms.js';
+import { huTone, huActiveUsers, huCptRows, huSeparateAir } from '../domain/tms.js';
+import { hoursToTarget, fmtDuration } from '../core/time.js';
 
 const SITE = 'soldati';
 const FACILITY = 'ARXCF1';
@@ -28,7 +29,8 @@ const LS = {
   projection: 'live_projection_' + SITE,
   interval: 'live_interval_' + SITE,
   samples: 'live_samples_' + SITE,
-  adjust: 'live_adjust_' + SITE
+  adjust: 'live_adjust_' + SITE,
+  hucfg: 'live_hucfg_' + SITE
 };
 const EXC_URL = './workers/exclusion.worker.js?v=live-2';
 
@@ -420,6 +422,69 @@ function paintHuControl() {
     '<p class="lv-oc-foot">Fuente FOS en vivo · día de CPT ' + esc(h.day) + ' · colores según «Verde desde» de Control HU (' + pf.format(obj) + '%). FOS no informa usuarios conectados.</p></section>';
 }
 
+// ---------- conectados necesarios (como «Datos operativos» de Control HU) ----------
+// Avance: FOS en vivo. Conectados: CSV de TMS de Soldati cargado (sin duplicados / por CPT) o número manual.
+function hucfg() {
+  const base = huConfig(SITE), c = lsGet(LS.hucfg, {}) || {};
+  const numOr = (v, d) => Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v) : d;
+  return {
+    targetPct: Math.max(0, Math.min(100, numOr(c.targetPct, base.targetPct ?? 65))),
+    targetTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(c.targetTime || '') ? c.targetTime : (base.targetTime || '22:00'),
+    prod: Math.max(1, numOr(c.prod, base.prod || 190)),
+    mode: (c.mode || base.connectedMode) === 'byCpt' ? 'byCpt' : 'unique',
+    manual: Math.max(0, Math.round(numOr(c.manual, 0)))
+  };
+}
+const saveHucfg = patch => lsSet(LS.hucfg, { ...(lsGet(LS.hucfg, {}) || {}), ...patch });
+function conectadosCsv() {
+  const t = state.sites[SITE]?.tms; if (!t?.hu) return null;
+  const tt = adj().excludeAir ? huSeparateAir(t).normal : t;
+  const users = huActiveUsers(SITE, tt);
+  return { unique: new Set(users.map(x => x.user)).size, byCpt: huCptRows(SITE, tt).reduce((n, x) => n + x.users.size, 0), at: t.hu.maxOutTs };
+}
+function planHu() {
+  const c = hucfg(), h = huRowsFos(), fc = projection();
+  const processed = h ? h.tot.abierto + h.tot.cerrado + (adj().excludeAir ? 0 : h.air.abierto + h.air.cerrado) : null;
+  const goal = fc ? Math.ceil(fc * c.targetPct / 100) : null;
+  const remaining = goal != null && processed != null ? Math.max(0, goal - processed) : null;
+  const hours = hoursToTarget(Date.now(), c.targetTime);
+  const pph = remaining != null && hours > 0 ? remaining / hours : null;
+  const need = pph != null ? Math.ceil(pph / c.prod) : null;
+  const cs = conectadosCsv();
+  const active = c.manual > 0 ? c.manual : cs ? (c.mode === 'byCpt' ? cs.byCpt : cs.unique) : null;
+  const gap = need != null && active != null ? active - need : null;
+  return { c, fc, processed, goal, remaining, hours, pph, need, cs, active, gap, realProd: active != null ? active * c.prod : null };
+}
+function paintConectados() {
+  const p = planHu(), c = p.c, opt = (v, l, sel) => '<option value="' + v + '"' + (sel ? ' selected' : '') + '>' + l + '</option>';
+  const src = c.manual > 0 ? 'cargados a mano' : p.cs ? 'del CSV TMS (' + (c.mode === 'byCpt' ? 'con duplicados por CPT' : 'sin duplicados') + ')' + (p.cs.at ? ' · actividad hasta ' + new Date(p.cs.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) : '') : 'sin dato: cargá el TMS de Soldati o escribí la cantidad';
+  const row = (a, b, cls) => '<tr><td>' + a + '</td><td' + (cls ? ' class="' + cls + '"' : '') + '>' + b + '</td></tr>';
+  return '<section class="hu-dashboard lv-hudash lv-con"><h3>Conectados necesarios para el objetivo</h3>' +
+    '<div class="lv-con-form">' +
+    '<label>Objetivo avance % <input id="lvHuPct" type="number" min="0" max="100" step="0.1" value="' + c.targetPct + '"></label>' +
+    '<label>Hora objetivo <input id="lvHuTime" type="time" value="' + c.targetTime + '"></label>' +
+    '<label>Prod. objetivo pza/h por persona <input id="lvHuProd" type="number" min="1" step="1" value="' + c.prod + '"></label>' +
+    '<label>Conteo conectados <select id="lvHuMode">' + opt('unique', 'Sin duplicados', c.mode !== 'byCpt') + opt('byCpt', 'Con duplicados (por CPT)', c.mode === 'byCpt') + '</select></label>' +
+    '<label>Conectados a mano <input id="lvHuManual" type="number" min="0" step="1" value="' + (c.manual || '') + '" placeholder="usar CSV"></label>' +
+    '</div>' +
+    '<div class="lv-con-grid"><div class="hu-status-strip lv-con-strip">' +
+    '<div><span>Conectados</span><b>' + N(p.active) + '</b>' + (p.cs ? '<small>Únicos: ' + N(p.cs.unique) + ' · Por CPT: ' + N(p.cs.byCpt) + '</small>' : '') + '</div>' +
+    '<div><span>Necesarios para ' + pf.format(c.targetPct) + '%</span><b>' + (p.need == null ? (p.fc ? '—' : 'Sin proyectado') : N(p.need)) + '</b></div>' +
+    '<div class="' + (p.gap != null && p.gap >= 0 ? 'gap-good' : 'gap-bad') + '"><span>Brecha</span><b>' + (p.gap == null ? '—' : (p.gap > 0 ? '+' : '') + N(p.gap)) + '</b></div></div>' +
+    '<table class="hu-table op">' +
+    row('objetivo ' + pf.format(c.targetPct) + '% a las ' + c.targetTime, p.goal == null ? 'Cargar proyectado' : N(p.goal)) +
+    row('piezas procesadas (abierto + cerrado, FOS)', N(p.processed)) +
+    row('piezas faltantes para objetivo', N(p.remaining)) +
+    row('hs restantes', fmtDuration(p.hours)) +
+    row('pza x hs necesarias', p.pph == null ? '—' : N(Math.ceil(p.pph))) +
+    row('usuarios HU necesarios', N(p.need), 'hu-need') +
+    row('conectados reales', N(p.active)) +
+    row('brecha', p.gap == null ? '—' : (p.gap > 0 ? '+' : '') + N(p.gap), p.gap == null ? '' : p.gap >= 0 ? 'gap-good-cell' : 'gap-bad-cell') +
+    row('producción real/h', N(p.realProd)) +
+    row('capacidad hasta ' + c.targetTime, p.realProd == null ? '—' : N(p.realProd * p.hours)) +
+    '</table></div><p class="lv-oc-foot">Conectados ' + src + '. Avance de FOS en vivo' + (adj().excludeAir ? ' sin MELI Air' : ' con MELI Air') + '. Estos valores se guardan solo para esta pestaña.</p></section>';
+}
+
 function paintDescargas() {
   const r = live.ed;
   if (!r) return '<p class="muted">' + (live.edNeedsLogin ? 'Tocá «Conectar EasyDocking», iniciá sesión y cerrá esa ventana.' : live.edError ? esc(live.edError) : 'Esperando datos de EasyDocking…') + '</p>';
@@ -468,14 +533,25 @@ function paintComparacion() {
     '</table></div><p class="muted lv-note">El CSV refleja el momento en que lo descargaste; lo en vivo, la última consulta. Si las reglas coinciden, la diferencia es lo que ingresó entre ambos momentos.</p>';
 }
 
+// Mientras se escribe en un campo de la zona de datos no se repinta (se perdería lo tipeado).
+const editing = host => { const ae = document.activeElement; return !!ae && host.contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName); };
+function deferPaint(host) {
+  if (live.pendingPaint) return;
+  live.pendingPaint = true;
+  host.addEventListener('focusout', function wait() {
+    setTimeout(() => { if (editing(host)) return; host.removeEventListener('focusout', wait); live.pendingPaint = false; paint(); }, 0);
+  });
+}
 function paint() {
   paintStatus();
   const ai = $('lvAdjInfo'); if (ai) ai.innerHTML = adjInfoText();
   const mi = $('lvExcN'); if (mi && document.activeElement !== mi) mi.value = adj().manual || '';
   const host = $('lvData'); if (!host) return;
+  if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
     '<div class="lv-top">' + paintSpeed() + paintHuControl() + '</div>' +
+    paintConectados() +
     (fosSummary() ? '<p class="muted lv-note">Días de CPT sumados en el bipeado: ' + esc(fosSummary().dias.join(' · ')) + '</p>' : '') +
     '<article class="card"><h2>Descargas en vivo · EasyDocking</h2>' + paintDescargas() + '</article>' +
     '<article class="card"><h2>Detalle por CPT, ola y zona · shipments pendientes</h2>' + paintHu() + '</article>' +
@@ -491,6 +567,9 @@ function paint() {
   const e2 = $('lvExpZona'); if (e2) e2.onclick = () => csv(zonas().filter(z => !live.cptFilter || z.cptIso === live.cptFilter).map(COLS_Z), 'vivo_hu_por_zona');
   const e3 = $('lvExpShip'); if (e3) e3.onclick = exportarShipments;
   const ci = $('lvCopyImg'); if (ci) ci.onclick = copySpeedImage;
+  const bind = (id, key, conv) => { const el = $(id); if (el) el.onchange = () => { saveHucfg({ [key]: conv(el.value) }); setTimeout(paint, 0); }; };
+  bind('lvHuPct', 'targetPct', Number); bind('lvHuTime', 'targetTime', v => v); bind('lvHuProd', 'prod', Number);
+  bind('lvHuMode', 'mode', v => v); bind('lvHuManual', 'manual', v => Math.max(0, Math.round(Number(v) || 0)));
   const ct = $('lvCopyTxt'); if (ct) ct.onclick = copySpeedText;
 }
 
