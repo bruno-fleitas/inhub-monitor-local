@@ -924,3 +924,5 @@ th,td,th:first-child,td:first-child{text-align:center;padding:5px 6px}
 .lv-oc-actions .muted{color:#cbd5e1}
 .lv-hudash{margin:0}
 .lv-hudash .hu-cpt-full{max-height:none}
+.lv-check{gap:6px;font-weight:700}
+.lv-check input{width:18px;height:18px}

@@ -18,6 +18,7 @@ PESTAÑA "SOLDATI · MONITOR EN VIVO"
 
 AJUSTE DEL INHUB (EXCLUIR POST CPT)
 - "Inicio del inhub" (por defecto 09:00): las descargas de EasyDocking se cuentan desde esa hora.
+- "Excluir MELI Air" (marcado por defecto): resta las zonas terminadas en _A de los bipeados y las saca del Control HU y del detalle.
 - "Excluir cantidad": un número de piezas que se resta de los bipeados de FOS.
 - "Excluir por archivo": CSV del TMS (resta los shipments ingresados hoy antes de la hora de inicio)
   o una lista con números de shipment (resta todos). Se usa un archivo por vez; el último reemplaza al anterior.

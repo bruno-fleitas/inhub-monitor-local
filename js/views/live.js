@@ -70,14 +70,17 @@ function hoursUntil(hhmm) {
 let excFile = null; // último archivo cargado (para recalcular si cambia la hora de inicio)
 function adj() {
   const a = lsGet(LS.adjust, {}) || {}, today = todayIso(), same = a.day === today;
-  return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, manual: same ? Math.max(0, Number(a.manual) || 0) : 0, csv: same ? a.csv || null : null };
+  return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, excludeAir: a.excludeAir !== false, manual: same ? Math.max(0, Number(a.manual) || 0) : 0, csv: same ? a.csv || null : null };
 }
 function saveAdj(patch) {
   const a = lsGet(LS.adjust, {}) || {}, today = todayIso();
-  const base = a.day === today ? a : { startHour: a.startHour };
+  const base = a.day === today ? a : { startHour: a.startHour, excludeAir: a.excludeAir };
   lsSet(LS.adjust, { ...base, ...patch, day: today });
 }
 const excluded = () => { const a = adj(); return a.manual + (a.csv?.count || 0); };
+const isAirZone = z => /_A$/i.test(String(z || '').trim());
+// Bipeado neto = FOS − MELI Air (si está excluido) − exclusiones manuales/archivo
+function bipNeto(s) { if (!s) return null; return Math.max(0, s.bipeados - (adj().excludeAir ? s.meliAir : 0) - excluded()); }
 // Paquetes de EasyDocking desde la hora de inicio del inhub
 function edFrom(r) {
   const st = adj().startHour, by = r?.byHour || [], vh = r?.vehiclesByHour || [];
@@ -104,16 +107,18 @@ function adjInfoText() {
       : 'Lista «' + esc(c.fileName) + '»: ' + N(c.count) + ' shipments únicos');
     if (c.mode === 'tms' && c.startHour !== a.startHour) parts.push('⚠ el archivo se calculó con inicio ' + String(c.startHour).padStart(2, '0') + ':00; volvé a cargarlo');
   }
-  return parts.length ? '<b>Total a excluir de los bipeados FOS: ' + N(excluded()) + '</b> · ' + parts.join(' · ') : 'Sin exclusiones cargadas para hoy.';
+  const s = fosSummary(), air = a.excludeAir && s ? s.meliAir : 0;
+  if (a.excludeAir) parts.unshift('MELI Air: ' + (s ? N(air) : '—') + ' (zonas _A)');
+  return parts.length ? '<b>Total a excluir de los bipeados FOS: ' + N(excluded() + air) + '</b> · ' + parts.join(' · ') : 'Sin exclusiones cargadas para hoy.';
 }
 
 // ---------- velocidad real (muestras de bipeados) ----------
-function addSample(bipeados) {
+function addSample(bipeados, air) {
   let s = lsGet(LS.samples, []); const now = Date.now();
   if (!Array.isArray(s)) s = [];
   const last = s[s.length - 1];
   if (last && bipeados < last.b) s = [];           // bajó el total: cambió el día → reinicia
-  s.push({ t: now, b: bipeados });
+  s.push({ t: now, b: bipeados, a: air || 0 });
   s = s.filter(x => now - x.t <= 3 * 3600000);
   lsSet(LS.samples, s);
 }
@@ -125,7 +130,8 @@ function realSpeed() {
   let base = s[0]; for (const x of s) if (x.t <= target) base = x;
   const hrs = (last.t - base.t) / 3600000;
   if (hrs < 0.25) return null;
-  return (last.b - base.b) / hrs;
+  const v = x => x.b - (adj().excludeAir ? (x.a || 0) : 0);
+  return (v(last) - v(base)) / hrs;
 }
 
 // ---------- datos FOS ----------
@@ -134,6 +140,7 @@ function fosSummary() {
   const S = k => sum(reps, r => k(r.data?.summary || {}));
   const main = reps[0].data?.summary || {};
   return {
+    meliAir: sum(reps, r => sum(r.data?.cpts || [], g => sum(g.details || [], d => isAirZone(d.zone) ? d.totalInhub : 0))),
     bipeados: S(s => s.totalInhub), procesadas: S(s => s.processed?.value), enHuCerrado: S(s => s.packagesInClosedHu?.value),
     huCargada: S(s => s.huLoaded?.value), avanceHuMain: main.packagesInClosedHu?.percentage, oot: main.oot?.percentage,
     ootParcial: main.oot?.partialPercentage, rfd: main.rfd?.percentage, dias: reps.map(r => r.day + ' (' + N(r.data?.summary?.totalInhub) + ')')
@@ -141,7 +148,9 @@ function fosSummary() {
 }
 function zonas() {
   const out = [];
+  const noAir = adj().excludeAir;
   for (const rep of live.fos?.reports || []) for (const g of rep.data?.cpts || []) for (const d of g.details || []) {
+    if (noAir && isAirZone(d.zone)) continue;
     const w = d.wave || g.wave || {};
     const h = (d.hus || []).reduce((a, x) => { for (const k of ['total', 'opened', 'closed', 'loaded', 'sent']) a[k] = (a[k] || 0) + (Number(x[k]) || 0); return a; }, {});
     out.push({
@@ -243,7 +252,7 @@ async function refresh() {
   const [fos, ed] = await Promise.all([api().fetchFos(SITE), api().fetchEasyDocking()]);
   if (fos.ok) {
     live.fos = fos.data; live.fosError = ''; live.fosNeedsLogin = false;
-    const s = fosSummary(); if (s) addSample(s.bipeados);
+    const s = fosSummary(); if (s) addSample(s.bipeados, s.meliAir);
   } else { live.fosError = fos.error; live.fosNeedsLogin = !!fos.needsLogin; }
   if (ed.ok) {
     try {
@@ -286,14 +295,14 @@ const P0 = v => v == null || !Number.isFinite(Number(v)) ? '—' : Math.round(Nu
 function speedData() {
   const fc = projection(), s = fosSummary(), exc = excluded();
   const arr = live.ed ? edFrom(live.ed).pk : null;
-  const bipFos = s ? s.bipeados : null, bip = bipFos == null ? null : Math.max(0, bipFos - exc);
+  const bipFos = s ? s.bipeados : null, bip = bipNeto(s), air = s && adj().excludeAir ? s.meliAir : 0;
   const hrs = hoursUntil(targetTime());
   const need = fc && bip != null && hrs > 0 ? Math.max(0, fc - bip) / hrs : null;
   const real = realSpeed();
   const diff = real != null && need != null ? real - need : null;
   const upd = [live.fos?.fetchedAt, live.ed?.fetchedAt].filter(Boolean);
   return {
-    fc, arr, bip, bipFos, exc, need, real, diff,
+    fc, arr, bip, bipFos, exc, air, need, real, diff,
     when: upd.length ? new Date(Math.max(...upd)).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '--:--:--',
     rows: [
       ['Proyectado', N0(fc), fc ? '%' : ''],
@@ -316,7 +325,7 @@ function paintSpeed() {
     '<tr><td>Velocidad Real</td><td>' + N0(d.real) + '</td><td class="' + dcls + '">' + diffTxt(d.diff) + '</td></tr></table>' +
     '<p class="lv-oc-foot">' + [
       d.real == null ? 'Velocidad real: se calcula con al menos 15 min de lecturas.' : 'Velocidad real vs descarga x hora necesaria hasta las ' + targetTime() + ': verde = arriba, rojo = abajo.',
-      d.exc && d.bipFos != null ? 'Bipeado ajustado: FOS ' + nf.format(d.bipFos) + ' − ' + nf.format(d.exc) + ' excluidos.' : '',
+      (d.exc || d.air) && d.bipFos != null ? 'Bipeado ajustado: FOS ' + nf.format(d.bipFos) + (d.air ? ' − MELI Air ' + nf.format(d.air) : '') + (d.exc ? ' − ' + nf.format(d.exc) + ' excluidos' : '') + '.' : '',
       'Arribado desde las ' + String(adj().startHour).padStart(2, '0') + ':00.'
     ].filter(Boolean).join(' ') + '</p>' +
     '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyImg">📋 Copiar imagen</button><button class="smallbtn ghost" id="lvCopyTxt">Copiar texto</button><span id="lvCopyMsg" class="muted"></span></div></section>';
@@ -403,7 +412,7 @@ function paintHuControl() {
   return '<section class="hu-dashboard lv-hudash"><div class="hu-kpi-panel"><table class="hu-summary"><tr class="hu-summary-update"><td colspan="4">Última actualización &nbsp;<span class="hu-update-time">' + upd + '</span></td></tr>' +
     '<tr><td>TOTAL Piezas</td><td>' + nf.format(t.etiquetado) + '</td></tr><tr><td>Piezas con HU Abierto</td><td>' + nf.format(t.abierto) + '</td></tr><tr><td>Piezas HU Cerrado</td><td>' + nf.format(t.cerrado) + '</td></tr><tr><td>Piezas Pendientes de HU</td><td>' + nf.format(t.pendiente) + '</td></tr></table>' +
     '<div class="hu-big ' + huTone(av(t), obj) + '">' + P2(av(t)) + '</div></div>' +
-    '<section class="hu-air-compact"><h3>Armado de HU · MELI Air</h3><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th></tr><tr class="hu-air-row"><td>00:00</td><td>' + nf.format(a.etiquetado) + '</td><td>' + nf.format(a.abierto) + '</td><td>' + nf.format(a.cerrado) + '</td><td>' + nf.format(a.pendiente) + '</td><td><span class="hu-pill ' + huTone(av(a), obj) + '">' + P2(av(a)) + '</span></td></tr></table></section>' +
+    (adj().excludeAir ? '' : '<section class="hu-air-compact"><h3>Armado de HU · MELI Air</h3><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th></tr><tr class="hu-air-row"><td>00:00</td><td>' + nf.format(a.etiquetado) + '</td><td>' + nf.format(a.abierto) + '</td><td>' + nf.format(a.cerrado) + '</td><td>' + nf.format(a.pendiente) + '</td><td><span class="hu-pill ' + huTone(av(a), obj) + '">' + P2(av(a)) + '</span></td></tr></table></section>') +
     '<div class="hu-titlebar">CONTROL - CPT / XD</div><h3>Armado de HU · General (sin MELI Air)</h3>' +
     '<div class="hu-scroll hu-cpt-full"><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>% Share</th></tr>' +
     h.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td><td><span class="hu-pill ' + huTone(av(x), obj) + '">' + P2(av(x)) + '</span></td><td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td></tr>').join('') +
@@ -453,7 +462,7 @@ function paintComparacion() {
   if (!t && !r) return '<p class="muted">Cargá y procesá el TMS y/o Registros descarga de Soldati en Resumen ejecutivo para comparar lo en vivo con lo cargado a mano.</p>';
   const row = (label, vivo, manual, nota) => '<tr><td class="lv-left">' + label + '</td><td>' + N(vivo) + '</td><td>' + N(manual) + '</td><td>' + (vivo != null && manual != null ? (vivo - manual >= 0 ? '+' : '') + N(vivo - manual) : '—') + '</td><td class="lv-left muted">' + nota + '</td></tr>';
   return '<div class="scroll"><table class="lv-table"><tr><th>Indicador</th><th>En vivo</th><th>CSV cargado</th><th>Diferencia</th><th>Fuente</th></tr>' +
-    row('Bipeado / Inhub', s ? Math.max(0, s.bipeados - excluded()) : null, t?.totalConPost ?? null, 'FOS ajustado (− exclusiones) vs TMS «Inhub c/Post CPT»') +
+    row('Bipeado / Inhub', bipNeto(s), t?.totalConPost ?? null, 'FOS ajustado (− ' + (adj().excludeAir ? 'MELI Air y ' : '') + 'exclusiones) vs TMS «Inhub c/Post CPT»') +
     row('Paquetes descargados', live.ed ? edFrom(live.ed).pk : null, r ? edFrom(r).pk : null, 'EasyDocking en vivo vs Registros cargado, ambos desde la hora de inicio') +
     row('Vehículos', live.ed ? edFrom(live.ed).veh : null, r ? edFrom(r).veh : null, 'Mismo cálculo, desde la hora de inicio') +
     '</table></div><p class="muted lv-note">El CSV refleja el momento en que lo descargaste; lo en vivo, la última consulta. Si las reglas coinciden, la diferencia es lo que ingresó entre ambos momentos.</p>';
@@ -506,6 +515,7 @@ export function liveView() {
     '<article class="card lv-adj"><h2>Ajuste del inhub · excluir post CPT</h2>' +
     '<div class="lv-controls">' +
     '<label>Inicio del inhub <select id="lvStart">' + Array.from({ length: 13 }, (_, h) => '<option value="' + h + '"' + (h === adj().startHour ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('') + '</select></label>' +
+    '<label class="lv-check"><input id="lvAir" type="checkbox"' + (adj().excludeAir ? ' checked' : '') + '> Excluir MELI Air</label>' +
     '<label>Excluir cantidad <input id="lvExcN" type="number" min="0" step="1" placeholder="piezas"></label>' +
     '<label class="lv-file">Excluir por archivo <input id="lvExcFile" type="file" accept=".csv,.txt"></label>' +
     '<button class="smallbtn ghost" id="lvExcClear">Quitar exclusiones de hoy</button>' +
@@ -518,6 +528,7 @@ export function liveView() {
   $('lvIv').onchange = e => { lsSet(LS.interval, Number(e.target.value)); schedule(); };
   $('lvFc').onchange = e => { const n = Number(e.target.value); lsSet(LS.projection, n > 0 ? n : 0); paint(); };
   $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); if (excFile && adj().csv?.mode === 'tms') procesarExclusion(excFile); else paint(); };
+  $('lvAir').onchange = e => { saveAdj({ excludeAir: e.target.checked }); live.expanded.clear(); paint(); };
   $('lvExcN').onchange = e => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); saveAdj({ manual: n }); paint(); };
   $('lvExcFile').onchange = e => { const f = e.target.files?.[0]; if (f) procesarExclusion(f); e.target.value = ''; };
   $('lvExcClear').onclick = () => { if (!confirm('¿Quitar la cantidad manual y el archivo de exclusión de hoy?')) return; excFile = null; saveAdj({ manual: 0, csv: null }); paint(); };
