@@ -138,11 +138,11 @@ async function fosGet(url) {
   }
 }
 
-// Trae los reportes de los días de CPT siguientes hasta que uno venga vacío (máx. 4).
+// Trae los reportes de los días de CPT siguientes hasta que uno venga vacío (máx. 7).
 async function fetchFosReports(site) {
   const facility = (SITES[site] || SITES.soldati).facility;
   const reports = []; let d = new Date();
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 7; i++) {
     d = nextReportDate(d);
     const day = isoDay(d);
     const data = await fosGet(reportUrl(facility, day));

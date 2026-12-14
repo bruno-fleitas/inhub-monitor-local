@@ -8,7 +8,7 @@ Copia el motor, renombra el .exe, ajusta los fusibles de seguridad y pone el mon
 import os, sys, shutil, zipfile, json
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WEB_ITEMS = ['index.html', 'css', 'js', 'workers', '.env', 'ocasa.png', 'cymonday.png']
+WEB_ITEMS = ['index.html', 'css', 'js', 'workers', 'vendor', '.env', 'ocasa.png', 'cymonday.png']
 APP_NAME = 'Monitor Inhub'
 
 def set_fuses(exe_path):

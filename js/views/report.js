@@ -89,7 +89,7 @@ function loadPptx() {
   if (window.PptxGenJS) return Promise.resolve();
   if (pptPromise) return pptPromise;
   pptPromise = new Promise((ok, ko) => {
-    const urls = ['https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js', 'https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js'];
+    const urls = ['./vendor/pptxgen.bundle.js', 'https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js', 'https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js'];
     let i = 0; const next = () => { if (i >= urls.length) return ko(new Error('No se pudo cargar el generador PowerPoint.')); const s = document.createElement('script'); s.src = urls[i++]; s.onload = () => window.PptxGenJS ? ok() : next(); s.onerror = next; document.head.appendChild(s); }; next();
   });
   return pptPromise;

@@ -1,4 +1,5 @@
-importScripts('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js');
+// SheetJS: copia local primero (funciona sin internet); si falla, el CDN.
+try { importScripts('../vendor/xlsx.full.min.js'); } catch (e) { importScripts('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'); }
 function norm(s){return String(s??'').replace(/[\u00A0\u2007\u202F]/g,' ').replace(/[\r\n\t]+/g,' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ')}
 function findKey(o,names){const ks=Object.keys(o||{});for(const n of names){const t=norm(n),x=ks.find(k=>norm(k)===t);if(x)return x}return null}
 function num(v){if(typeof v==='number')return v;const n=Number(String(v??'').trim().replace(/\./g,'').replace(',','.'));return isFinite(n)?n:0}

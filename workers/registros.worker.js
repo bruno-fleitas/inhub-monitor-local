@@ -1,4 +1,5 @@
-importScripts('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js');
+// SheetJS: copia local primero (funciona sin internet); si falla, el CDN.
+try { importScripts('../vendor/xlsx.full.min.js'); } catch (e) { importScripts('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'); }
 
 const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
 function num(v){
