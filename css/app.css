@@ -907,3 +907,20 @@ th,td,th:first-child,td:first-child{text-align:center;padding:5px 6px}
 .lv-adj .lv-controls input[type=number]{width:120px}
 .lv-file input{font-size:12px}
 #lvAdjInfo{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+/* Monitor en vivo · panel de velocidades estilo OCASA y Control HU */
+.lv-top{display:grid;grid-template-columns:minmax(420px,1fr) minmax(560px,1.35fr);gap:14px;align-items:start;margin-bottom:6px}
+@media(max-width:1250px){.lv-top{grid-template-columns:1fr}}
+.lv-ocasa{background:#000;border-radius:12px;padding:0 0 14px;color:#f6d33c;overflow:hidden}
+.lv-oc-head{text-align:center;font-weight:800;font-size:20px;padding:10px 0 8px;border-bottom:3px solid #5fd39a}
+.lv-oc-brand{display:flex;justify-content:center;gap:28px;align-items:baseline;color:#fff;padding:10px 0 6px}
+.lv-oc-brand b{font-size:32px;letter-spacing:1px}.lv-oc-brand span{font-size:32px;font-weight:800;color:#e5e7eb}
+.lv-oc-table{width:calc(100% - 40px);margin:0 20px;border-collapse:separate;border-spacing:6px}
+.lv-oc-table td{background:#555;color:#f6d33c;font-weight:800;font-size:19px;text-align:center;padding:7px 8px}
+.lv-oc-table td:nth-child(3){width:22%}
+.lv-oc-table tr.lv-oc-gap td{background:transparent;padding:6px}
+.lv-oc-table td.lv-up{background:#16a34a;color:#fff}.lv-oc-table td.lv-down{background:#dc2626;color:#fff}
+.lv-oc-foot{color:#cbd5e1;font-size:11px;margin:8px 20px 0;text-align:center}
+.lv-oc-actions{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:10px}
+.lv-oc-actions .muted{color:#cbd5e1}
+.lv-hudash{margin:0}
+.lv-hudash .hu-cpt-full{max-height:none}

@@ -17,6 +17,8 @@ import { $ } from '../core/dom.js';
 import { nf, pf, pct, esc } from '../core/formatters.js';
 import { state } from '../core/state.js';
 import { onceWorker } from '../core/workers.js';
+import { huConfig } from '../core/config.js';
+import { huTone } from '../domain/tms.js';
 
 const SITE = 'soldati';
 const FACILITY = 'ARXCF1';
@@ -278,22 +280,135 @@ function kpi(label, value, sub, cls) {
   return '<div class="kpi ' + (cls || '') + '"><span>' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
 }
 
-function paintKpis() {
-  const fc = projection(), s = fosSummary(), arr = live.ed ? edFrom(live.ed).pk : null, exc = excluded();
+// ---------- panel de velocidades (estilo OCASA) ----------
+const N0 = v => v == null || !Number.isFinite(Number(v)) ? '—' : nf.format(Math.round(Number(v)));
+const P0 = v => v == null || !Number.isFinite(Number(v)) ? '—' : Math.round(Number(v)) + '%';
+function speedData() {
+  const fc = projection(), s = fosSummary(), exc = excluded();
+  const arr = live.ed ? edFrom(live.ed).pk : null;
   const bipFos = s ? s.bipeados : null, bip = bipFos == null ? null : Math.max(0, bipFos - exc);
-  const st = String(adj().startHour).padStart(2, '0') + ':00';
-  const hrs = hoursUntil(targetTime()), speed = realSpeed();
+  const hrs = hoursUntil(targetTime());
   const need = fc && bip != null && hrs > 0 ? Math.max(0, fc - bip) / hrs : null;
-  return '<div class="kpi-grid lv-kpis">' +
-    kpi('Proyectado', fc ? N(fc) : '—', 'editable arriba') +
-    kpi('Arribados · EasyDocking', N(arr), (arr != null && fc ? P(pct(arr, fc)) + ' del proyectado · ' : '') + 'desde ' + st) +
-    kpi('Bipeados · FOS' + (exc ? ' (ajustado)' : ''), N(bip), [bip != null && fc ? P(pct(bip, fc)) + ' del proyectado' : '', exc && bipFos != null ? 'FOS ' + N(bipFos) + ' − ' + N(exc) + ' excluidos' : ''].filter(Boolean).join(' · ')) +
-    kpi('Arribado − bipeado', arr != null && bip != null ? N(arr - bip) : '—', 'paquetes en playa') +
-    kpi('Velocidad real · última hora', speed == null ? '—' : N(speed) + ' pza/h', speed == null ? 'se calcula con ≥15 min de lecturas' : 'según lecturas de FOS') +
-    kpi('Descarga necesaria por hora', need == null ? '—' : N(Math.ceil(need)) + ' pza/h', 'hasta ' + targetTime() + (need != null && speed != null ? ' · ' + (speed >= need ? 'en ritmo ✅' : 'debajo del ritmo ⚠') : ''), need != null && speed != null ? (speed >= need ? 'lv-kgood' : 'lv-kbad') : '') +
-    kpi('Piezas en HU cerrado', s ? N(s.enHuCerrado) : '—', s ? P(pct(s.enHuCerrado, s.bipeados)) + ' de lo bipeado' : '') +
-    kpi('OOT · día principal', s ? P(s.oot) : '—', s && s.ootParcial != null ? 'parcial ' + P(s.ootParcial) : '') +
-    '</div>' + (s ? '<p class="muted lv-note">Días de CPT sumados: ' + esc(s.dias.join(' · ')) + '</p>' : '');
+  const real = realSpeed();
+  const diff = real != null && need != null ? real - need : null;
+  const upd = [live.fos?.fetchedAt, live.ed?.fetchedAt].filter(Boolean);
+  return {
+    fc, arr, bip, bipFos, exc, need, real, diff,
+    when: upd.length ? new Date(Math.max(...upd)).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '--:--:--',
+    rows: [
+      ['Proyectado', N0(fc), fc ? '%' : ''],
+      ['Arribado', N0(arr), fc && arr != null ? P0(pct(arr, fc)) : ''],
+      ['Bipeado', N0(bip), fc && bip != null ? P0(pct(bip, fc)) : ''],
+      ['Arribado - Bipeado', arr != null && bip != null ? N0(arr - bip) : '—', fc && arr != null && bip != null ? P0(pct(arr - bip, fc)) : ''],
+      ['Descarga x Hora', N0(need), fc && need != null ? P0(pct(need, fc)) : ''],
+      ['Proyectado - Bipeado', fc && bip != null ? N0(fc - bip) : '—', fc && bip != null ? P0(pct(fc - bip, fc)) : '']
+    ]
+  };
+}
+const diffTxt = d => d == null ? '' : (d >= 0 ? '+' : '−') + nf.format(Math.round(Math.abs(d)));
+function paintSpeed() {
+  const d = speedData();
+  const rows = d.rows.map(([a, b, c]) => '<tr><td>' + a + '</td><td>' + b + '</td><td>' + c + '</td></tr>').join('');
+  const dcls = d.diff == null ? '' : d.diff >= 0 ? 'lv-up' : 'lv-down';
+  return '<section class="lv-ocasa"><div class="lv-oc-head"><span>Últ. Actualización</span></div>' +
+    '<div class="lv-oc-brand"><b>' + d.when + '</b><span>OCASA ↗</span></div>' +
+    '<table class="lv-oc-table">' + rows + '<tr class="lv-oc-gap"><td colspan="3"></td></tr>' +
+    '<tr><td>Velocidad Real</td><td>' + N0(d.real) + '</td><td class="' + dcls + '">' + diffTxt(d.diff) + '</td></tr></table>' +
+    '<p class="lv-oc-foot">' + [
+      d.real == null ? 'Velocidad real: se calcula con al menos 15 min de lecturas.' : 'Velocidad real vs descarga x hora necesaria hasta las ' + targetTime() + ': verde = arriba, rojo = abajo.',
+      d.exc && d.bipFos != null ? 'Bipeado ajustado: FOS ' + nf.format(d.bipFos) + ' − ' + nf.format(d.exc) + ' excluidos.' : '',
+      'Arribado desde las ' + String(adj().startHour).padStart(2, '0') + ':00.'
+    ].filter(Boolean).join(' ') + '</p>' +
+    '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyImg">📋 Copiar imagen</button><button class="smallbtn ghost" id="lvCopyTxt">Copiar texto</button><span id="lvCopyMsg" class="muted"></span></div></section>';
+}
+// Dibuja el panel en un canvas para copiarlo como imagen (WhatsApp, mail, etc.)
+function speedCanvas() {
+  const d = speedData(), sc = 2, W = 600, rowH = 40, gap = 6;
+  const rows = [...d.rows, null, ['Velocidad Real', N0(d.real), diffTxt(d.diff)]];
+  const H = 70 + 60 + rows.length * (rowH + gap) + 16;
+  const c = document.createElement('canvas'); c.width = W * sc; c.height = H * sc;
+  const g = c.getContext('2d'); g.scale(sc, sc);
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.fillStyle = '#f6d33c'; g.font = 'bold 22px Arial'; g.fillText('Últ. Actualización', W / 2, 26);
+  g.fillStyle = '#5fd39a'; g.fillRect(0, 50, W, 3);
+  g.fillStyle = '#fff'; g.font = 'bold 34px Arial'; g.textAlign = 'right'; g.fillText(d.when, W / 2 - 10, 92);
+  g.textAlign = 'left'; g.fillText('OCASA ↗', W / 2 + 20, 92);
+  const cols = [[20, 250], [276, 260], [542, 0]]; // x, ancho
+  cols[2][1] = W - 20 - cols[2][0];
+  let y = 130;
+  rows.forEach((r, i) => {
+    if (!r) { y += rowH / 2; return; }
+    const last = i === rows.length - 1;
+    r.forEach((txt, j) => {
+      if (last && j === 2 && !txt) return;
+      const [x, w] = j === 2 && !last ? [cols[2][0], cols[2][1]] : cols[j];
+      if (last && j === 2) { g.fillStyle = d.diff == null ? '#555' : d.diff >= 0 ? '#16a34a' : '#dc2626'; } else g.fillStyle = '#555';
+      g.fillRect(x, y, w, rowH);
+      g.fillStyle = last && j === 2 ? '#fff' : '#f6d33c'; g.font = 'bold ' + (j === 0 ? 20 : 22) + 'px Arial'; g.textAlign = 'center';
+      g.fillText(txt, x + w / 2, y + rowH / 2 + 1);
+    });
+    y += rowH + gap;
+  });
+  return c;
+}
+async function copySpeedImage() {
+  const msg = $('lvCopyMsg');
+  try {
+    const blob = await new Promise(r => speedCanvas().toBlob(r, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    if (msg) msg.textContent = 'Imagen copiada ✔ (pegala con Ctrl+V)';
+  } catch (e) {
+    const a = document.createElement('a'); a.href = speedCanvas().toDataURL('image/png'); a.download = 'velocidades_' + new Date().toTimeString().slice(0, 5).replace(':', '') + '.png'; a.click();
+    if (msg) msg.textContent = 'No se pudo copiar; se descargó la imagen.';
+  }
+  setTimeout(() => { if (msg) msg.textContent = ''; }, 4000);
+}
+async function copySpeedText() {
+  const d = speedData();
+  const txt = ['Últ. Actualización ' + d.when, ...d.rows.map(r => r[0] + ': ' + r[1] + (r[2] && r[2] !== '%' ? ' (' + r[2] + ')' : '')), 'Velocidad Real: ' + N0(d.real) + (d.diff != null ? ' (' + diffTxt(d.diff) + ' vs objetivo)' : '')].join('\n');
+  const msg = $('lvCopyMsg');
+  try { await navigator.clipboard.writeText(txt); if (msg) msg.textContent = 'Texto copiado ✔'; } catch { if (msg) msg.textContent = 'No se pudo copiar.'; }
+  setTimeout(() => { if (msg) msg.textContent = ''; }, 4000);
+}
+
+// ---------- Control HU (mismos estilos que la pestaña Control HU) ----------
+// Etiquetado = totalInhub · HU-Cerrado = totalClosed · HU-Abierto = processed − totalClosed
+// Pend. HU = totalInhub − processed · % Avance = processed / totalInhub · MELI Air = zonas terminadas en _A
+// Se usa el día de CPT principal (el siguiente día de reporte).
+function huRowsFos() {
+  const main = live.fos?.reports?.[0]; if (!main) return null;
+  const byCpt = new Map(), air = { etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 };
+  for (const g of main.data?.cpts || []) for (const d of g.details || []) {
+    const et = Number(d.totalInhub) || 0, pr = Number(d.processed) || 0, ce = Number(d.totalClosed) || 0;
+    const x = { etiquetado: et, abierto: Math.max(0, pr - ce), cerrado: ce, pendiente: Math.max(0, et - pr) };
+    const target = /_A$/i.test(String(d.zone || '').trim()) ? air : (() => {
+      const h = Number(new Date(d.cpt || g.cpt).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ }));
+      if (!byCpt.has(h)) byCpt.set(h, { cpt: h, etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 });
+      return byCpt.get(h);
+    })();
+    for (const k in x) target[k] += x[k];
+  }
+  const rows = [...byCpt.values()].sort((a, b) => a.cpt - b.cpt);
+  const tot = rows.reduce((a, r) => { for (const k of ['etiquetado', 'abierto', 'cerrado', 'pendiente']) a[k] += r[k]; return a; }, { etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 });
+  return { rows, tot, air, day: main.day };
+}
+function paintHuControl() {
+  const h = huRowsFos();
+  if (!h) return '<section class="hu-dashboard lv-hudash"><p class="muted">' + (live.fosNeedsLogin ? 'Tocá «Conectar FOS» e iniciá sesión.' : live.fosError ? esc(live.fosError) : 'Esperando datos de FOS…') + '</p></section>';
+  const obj = Number(huConfig(SITE).objective) || 65, P2 = v => pf.format(v) + '%';
+  const av = x => x.etiquetado ? pct(x.abierto + x.cerrado, x.etiquetado) : 0;
+  const upd = live.fos?.fetchedAt ? new Date(live.fos.fetchedAt).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '-';
+  const t = h.tot, a = h.air;
+  return '<section class="hu-dashboard lv-hudash"><div class="hu-kpi-panel"><table class="hu-summary"><tr class="hu-summary-update"><td colspan="4">Última actualización &nbsp;<span class="hu-update-time">' + upd + '</span></td></tr>' +
+    '<tr><td>TOTAL Piezas</td><td>' + nf.format(t.etiquetado) + '</td></tr><tr><td>Piezas con HU Abierto</td><td>' + nf.format(t.abierto) + '</td></tr><tr><td>Piezas HU Cerrado</td><td>' + nf.format(t.cerrado) + '</td></tr><tr><td>Piezas Pendientes de HU</td><td>' + nf.format(t.pendiente) + '</td></tr></table>' +
+    '<div class="hu-big ' + huTone(av(t), obj) + '">' + P2(av(t)) + '</div></div>' +
+    '<section class="hu-air-compact"><h3>Armado de HU · MELI Air</h3><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th></tr><tr class="hu-air-row"><td>00:00</td><td>' + nf.format(a.etiquetado) + '</td><td>' + nf.format(a.abierto) + '</td><td>' + nf.format(a.cerrado) + '</td><td>' + nf.format(a.pendiente) + '</td><td><span class="hu-pill ' + huTone(av(a), obj) + '">' + P2(av(a)) + '</span></td></tr></table></section>' +
+    '<div class="hu-titlebar">CONTROL - CPT / XD</div><h3>Armado de HU · General (sin MELI Air)</h3>' +
+    '<div class="hu-scroll hu-cpt-full"><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>% Share</th></tr>' +
+    h.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td><td><span class="hu-pill ' + huTone(av(x), obj) + '">' + P2(av(x)) + '</span></td><td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td></tr>').join('') +
+    '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td><td>' + P2(av(t)) + '</td><td>100,00%</td></tr></table></div>' +
+    '<p class="lv-oc-foot">Fuente FOS en vivo · día de CPT ' + esc(h.day) + ' · colores según «Verde desde» de Control HU (' + pf.format(obj) + '%). FOS no informa usuarios conectados.</p></section>';
 }
 
 function paintDescargas() {
@@ -351,9 +466,10 @@ function paint() {
   const host = $('lvData'); if (!host) return;
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
-    '<article class="card"><h2>Indicadores en vivo</h2>' + paintKpis() + '</article>' +
+    '<div class="lv-top">' + paintSpeed() + paintHuControl() + '</div>' +
+    (fosSummary() ? '<p class="muted lv-note">Días de CPT sumados en el bipeado: ' + esc(fosSummary().dias.join(' · ')) + '</p>' : '') +
     '<article class="card"><h2>Descargas en vivo · EasyDocking</h2>' + paintDescargas() + '</article>' +
-    '<article class="card"><h2>Armado de HU por CPT · FOS</h2>' + paintHu() + '</article>' +
+    '<article class="card"><h2>Detalle por CPT, ola y zona · shipments pendientes</h2>' + paintHu() + '</article>' +
     '<article class="card"><h2>En vivo vs CSV cargado</h2>' + paintComparacion() + '</article>';
   const hu = host.querySelector('.lv-hu'); if (hu) hu.scrollTop = scroll;
   host.querySelectorAll('tr.lv-row').forEach(tr => tr.onclick = () => { const k = tr.dataset.k; live.expanded.has(k) ? live.expanded.delete(k) : live.expanded.add(k); paint(); });
@@ -365,6 +481,8 @@ function paint() {
   const e1 = $('lvExpCpt'); if (e1) e1.onclick = () => csv(filas().filter(f => !live.cptFilter || f.cptIso === live.cptFilter).map(COLS_CPT), 'vivo_hu_por_cpt');
   const e2 = $('lvExpZona'); if (e2) e2.onclick = () => csv(zonas().filter(z => !live.cptFilter || z.cptIso === live.cptFilter).map(COLS_Z), 'vivo_hu_por_zona');
   const e3 = $('lvExpShip'); if (e3) e3.onclick = exportarShipments;
+  const ci = $('lvCopyImg'); if (ci) ci.onclick = copySpeedImage;
+  const ct = $('lvCopyTxt'); if (ct) ct.onclick = copySpeedText;
 }
 
 // ---------- entrada ----------
