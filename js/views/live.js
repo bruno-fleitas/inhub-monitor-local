@@ -36,7 +36,7 @@ const LS = {
   target: 'live_target_' + SITE,     // hora de fin del inhub (velocidad necesaria)
   hist: 'live_inhub_hist_' + SITE    // inhub neto por día operativo (para % auditado)
 };
-const EXC_URL = './workers/exclusion.worker.js?v=live-2';
+const EXC_URL = './workers/exclusion.worker.js?v=live-3';
 
 const api = () => window.liveApi;
 const live = {
@@ -98,7 +98,7 @@ const opDayLabel = () => { const [y, m, d] = opDay().split('-'); return d + '/' 
 let excFile = null; // último archivo cargado (para recalcular si cambia la hora de inicio o el modo)
 function adj() {
   const a = lsGet(LS.adjust, {}) || {}, day = opDay(), same = a.day === day;
-  return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, excludeAir: a.excludeAir !== false, fileMode: ['fuera', 'todos'].includes(a.fileMode) ? a.fileMode : 'fuera',
+  return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, excludeAir: a.excludeAir !== false, fileMode: ['fuera', 'horario', 'todos'].includes(a.fileMode) ? a.fileMode : 'fuera',
     manual: same ? Math.max(0, Number(a.manual) || 0) : 0, csv: same ? a.csv || null : null };
 }
 function saveAdj(patch) {
@@ -148,8 +148,8 @@ function usarTmsResumen(manual) {
   const f = tmsFile();
   if (!f) { if (manual) alert('Primero cargá el CSV de TMS de Soldati en Resumen ejecutivo (no hace falta procesarlo).'); return; }
   live.autoTms = tmsKey();
-  if (adj().fileMode !== 'fuera') saveAdj({ fileMode: 'fuera' });
-  const sel = $('lvExcMode'); if (sel) sel.value = 'fuera';
+  if (adj().fileMode === 'todos') saveAdj({ fileMode: 'fuera' });
+  const sel = $('lvExcMode'); if (sel) sel.value = adj().fileMode;
   procesarExclusion(f);
 }
 function autoTmsResumen() {
@@ -160,9 +160,10 @@ function adjInfoText() {
   const a = adj(), c = a.csv, parts = [], hh = h => String(h).padStart(2, '0') + ':00';
   if (a.manual) parts.push('Cantidad manual: ' + N(a.manual));
   if (c) {
-    if (c.mode === 'fuera') {
-      parts.push('Archivo «' + esc(c.fileName) + '»: ' + N(c.count) + ' shipments fuera del inhub del ' + opDayLabel() + ' (' + N(c.antes) + ' antes de las ' + hh(c.startHour) + ' y ' + N(c.post00) + ' después de las 00:00)' +
-        ' · quedan ' + N(c.dentro) + ' dentro del horario' + (c.anteriores ? ', ' + N(c.anteriores) + ' de días anteriores' : '') + (c.sinFecha ? ', ' + N(c.sinFecha) + ' sin fecha' : ''));
+    if (c.mode === 'fuera' || c.mode === 'horario') {
+      const ant = c.mode === 'fuera';
+      parts.push('Archivo «' + esc(c.fileName) + '»: ' + N(c.count) + ' shipments fuera del inhub del ' + opDayLabel() + ' (' + (ant ? N(c.anteriores) + ' de días anteriores / earlies, ' : '') + N(c.antes) + ' antes de las ' + hh(c.startHour) + ' y ' + N(c.post00) + ' después de las 00:00)' +
+        ' · quedan ' + N(c.dentro) + ' dentro del horario' + (!ant && c.anteriores ? ', ' + N(c.anteriores) + ' de días anteriores (no excluidos)' : '') + (c.sinFecha ? ', ' + N(c.sinFecha) + ' sin fecha de ingreso (no excluidos)' : ''));
       if (c.startHour !== a.startHour) parts.push('⚠ el archivo se calculó con inicio ' + hh(c.startHour) + '; volvé a cargarlo');
     } else parts.push('Archivo «' + esc(c.fileName) + '»: se excluyen sus ' + N(c.count) + ' shipments');
     if (c.byZone) {
@@ -841,7 +842,7 @@ export function liveView() {
     '<label>Inicio del inhub <select id="lvStart">' + Array.from({ length: 13 }, (_, h) => '<option value="' + h + '"' + (h === adj().startHour ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('') + '</select></label>' +
     '<label class="lv-check"><input id="lvAir" type="checkbox"' + (adj().excludeAir ? ' checked' : '') + '> Excluir MELI Air</label>' +
     '<label>Excluir cantidad <input id="lvExcN" type="number" min="0" step="1" placeholder="piezas"></label>' +
-    '<label>Archivo <select id="lvExcMode">' + [['fuera', 'Excluir lo de fuera del horario'], ['todos', 'Excluir todos los shipments']].map(([v, l]) => '<option value="' + v + '"' + (adj().fileMode === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+    '<label>Archivo <select id="lvExcMode">' + [['fuera', 'Excluir fuera del horario + días anteriores (earlies)'], ['horario', 'Excluir solo fuera del horario (no los días anteriores)'], ['todos', 'Excluir todos los shipments']].map(([v, l]) => '<option value="' + v + '"' + (adj().fileMode === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     '<label class="lv-file">Excluir por archivo <input id="lvExcFile" type="file" accept=".csv,.txt,.xlsx,.xls"></label>' +
     '<button class="smallbtn primary" id="lvExcTms" title="Usa el CSV de TMS de Soldati cargado en Resumen ejecutivo">Usar el TMS de Resumen</button>' +
     '<button class="smallbtn ghost" id="lvExcClear">Quitar exclusiones del día</button>' +

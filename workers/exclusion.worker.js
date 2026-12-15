@@ -1,8 +1,10 @@
 // Exclusión de piezas para el Monitor en vivo.
 // Acepta CSV, TXT o Excel (.xlsx/.xls; también un Excel con todo el CSV pegado en una sola columna).
 //  - Exportación del TMS (con "Inbound Date Included"): según el modo
-//      'fuera' → shipments ingresados FUERA del inhub del día operativo:
-//                antes de la hora de inicio (madrugada) o después de las 00:00 (día siguiente o más)
+//      'fuera' → shipments ingresados FUERA del inhub del día operativo: días anteriores (earlies,
+//                p. ej. del viernes que salen el lunes), antes de la hora de inicio (madrugada)
+//                o después de las 00:00 (día siguiente o más)
+//      'horario' → igual que 'fuera' pero sin excluir los de días anteriores
 //      'todos' → todos los shipments del archivo
 //  - Lista de shipments (columna Shipment ID o un número por renglón): siempre 'todos'.
 // Devuelve además el detalle por zona (Labeling Zone) y estado (Hub Status), con la misma
@@ -68,7 +70,7 @@ async function process(file, day, startHour, modeReq) {
         if (/^\s*"?\d{6,}"?\s*$/.test(first)) { noHeader = true; mode = 'todos'; headers = null; handle(first); return; }
         throw new Error('No encontré una columna de shipments (Shipment ID / SHIPMENT_ID) ni una lista de números.');
       }
-      mode = ii >= 0 && modeReq !== 'todos' ? 'fuera' : 'todos';
+      mode = ii >= 0 && modeReq !== 'todos' ? (modeReq === 'horario' ? 'horario' : 'fuera') : 'todos';
       return;
     }
     rows++;
@@ -83,7 +85,7 @@ async function process(file, day, startHour, modeReq) {
     const pd = dayNum(p.y, p.m, p.d);
     if (pd === op && p.h < startHour) { antes++; byId.set(id, info); }
     else if (pd > op) { post00++; byId.set(id, info); }
-    else if (pd < op) anteriores++;
+    else if (pd < op) { anteriores++; if (mode === 'fuera') byId.set(id, info); }
     else dentro++;
   };
   const isExcel = /\.(xlsx|xlsm|xls)$/i.test(file.name || '') || new Uint8Array(await file.slice(0, 2).arrayBuffer()).join(',') === '80,75';

@@ -37,6 +37,14 @@ COPIAR IMAGEN Y MENÚ
 - Todos los gráficos y tablas tienen "📋 Copiar imagen" (arriba a la derecha) para pegar en WhatsApp.
 - ☰ oculta o muestra el menú de la izquierda para tener más pantalla.
 
+COLUMNAS DEL ARCHIVO PARA EXCLUIR
+- Obligatoria: Shipment ID (o SHIPMENT_ID / Shipment / Envío). Una lista de números sola también sirve:
+  en ese caso se excluyen todos.
+- Inbound Date Included: para excluir solo lo de fuera del horario (días anteriores/earlies, antes
+  de la hora de inicio y después de las 00:00). Sin esa columna se excluyen todos los del archivo.
+- Labeling Zone y Hub Status: opcionales, para descontar también en el Control HU (por CPT y estado
+  de HU). Labeling Zone además permite no restar dos veces lo de MELI Air.
+
 AJUSTE DEL INHUB (EXCLUIR POST CPT Y POST 00 HS)
 - Día operativo: arranca a la hora de inicio del inhub (por defecto 09:00) y sigue hasta esa hora del
   día siguiente. Entre las 00:00 y las 09:00 se sigue viendo la operación del día anterior.
