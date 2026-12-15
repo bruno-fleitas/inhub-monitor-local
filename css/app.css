@@ -961,21 +961,25 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 /* ---------- Google Sheets / proyectado / auditoría ---------- */
 .gs-line{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .lv-src{font-size:11px;color:var(--muted);font-weight:600}
-.aud-card{background:#0b1220;color:#e5e7eb;border-radius:14px;padding:16px;margin-bottom:16px}
-.aud-card h2{color:#facc15;font-size:20px;margin:0 0 4px}
-.aud-card .muted{color:#94a3b8}
-.aud-tools{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:10px 0}
-.aud-tools label{color:#cbd5e1}
-.aud-tools select{background:#111a2e;color:#e5e7eb;border-color:#334155;min-width:150px}
-.aud-grid{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
-.aud-grid>div{overflow-x:auto}.aud-grid>div:last-child{max-width:820px}
-.aud-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
-.aud-table th{background:#1e293b;color:#facc15;font-size:12px;text-transform:uppercase;letter-spacing:.02em;padding:9px 8px;border-bottom:2px solid #facc15;position:static;text-align:center;white-space:normal}
-.aud-table td{background:#0f1729;color:#e5e7eb;padding:8px;border-bottom:1px solid #1f2a44;text-align:center;font-weight:600}
-.aud-table tr:nth-child(odd) td{background:#111a2e}
-.aud-table tr.aud-total td{background:#3a2f05;color:#facc15;font-size:16px;font-weight:800;border-top:2px solid #facc15}
-.aud-table td.aud-bad{color:#f87171}.aud-table td.aud-good{color:#4ade80}
-.aud-table td.aud-left{text-align:left}
-.aud-pill{display:inline-block;min-width:64px;border-radius:999px;padding:2px 8px;font-weight:800}
-.aud-pill.g{background:#14532d;color:#4ade80}.aud-pill.y{background:#713f12;color:#fde047}.aud-pill.r{background:#4c1d24;color:#f87171}
+.aud-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:16px;max-width:1000px;color:#1f2937}
+.aud-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.aud-head h3{margin:0;font-size:16px;color:#0f2f57}
+.aud-head .muted{margin:0;font-size:12px}
+.aud-tools{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:8px 0}
+.aud-tools label{flex-direction:row;align-items:center;gap:6px;font-size:12px}
+.aud-tools select{width:auto;padding:5px 8px;font-size:12px}
+.aud-wrap{overflow-x:auto;margin-top:8px}
+.aud-users{max-width:640px}
+.aud-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.aud-table th{position:static;background:#0f2f57;color:#fff;font-size:11px;font-weight:700;padding:6px 8px;text-align:right;white-space:nowrap;line-height:1.2}
+.aud-table td{padding:5px 8px;text-align:right;border-bottom:1px solid #e5eaf1;color:#1f2937;white-space:nowrap}
+.aud-table tr:nth-child(even) td{background:#f6f8fb}
+.aud-table .aud-left{text-align:left}
+.aud-table .aud-strong{font-weight:800}
+.aud-table .aud-zero{color:#b6c0cd}
+.aud-table tr.aud-sub td{color:#475467;font-style:italic}
+.aud-table tr.aud-total td{background:#fde047;color:#111827;font-weight:900;font-size:13.5px;border-top:2px solid #ca8a04;border-bottom:0}
+/* totales resaltados en el Control HU */
+.hu-dashboard .hu-cpt-full .hu-table tr.total td,.lv-hudash .hu-table tr.total td{background:#3a2f05!important;color:#facc15!important;font-weight:900;font-size:15px;border-top:2px solid #facc15}
+.lv-hudash .hu-summary tr:nth-child(2) td{color:#facc15;font-weight:900;font-size:1.15em}
 .nav-pin{display:block;width:100%;text-align:left;border:0;border-radius:9px;background:transparent;cursor:pointer;margin:-8px 0 12px;padding:8px 10px;font-size:12px;font-weight:700;color:#93c5fd}.nav-pin:hover{background:var(--sidebar2)}

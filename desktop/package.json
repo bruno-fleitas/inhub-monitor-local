@@ -1,7 +1,7 @@
 {
   "name": "monitor-inhub-desktop",
   "productName": "Monitor Inhub",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Monitor Operativo Inhub (Soldati / Echeverría) como app de escritorio, con monitor en vivo FOS + EasyDocking",
   "main": "main.js",
   "private": true

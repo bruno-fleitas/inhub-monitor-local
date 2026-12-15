@@ -48,6 +48,9 @@ AJUSTE DEL INHUB (EXCLUIR POST CPT Y POST 00 HS)
     · Excluir lo de fuera del horario: los ingresados antes de la hora de inicio o después de las 00:00.
     · Excluir todos los shipments: para un archivo que ya trae solo los post 00 hs / post CPT.
   Se restan del bipeado y, por zona y estado (pendiente / HU abierta / HU cerrada), del Control HU.
+- Si elegís el CSV de TMS de Soldati en Resumen ejecutivo, la pestaña en vivo lo usa solo para excluir
+  lo de antes de la hora de inicio y lo de después de las 00:00 (botón "Usar el TMS de Resumen").
+  También podés subir otro archivo.
 - Lo cargado vale para el día operativo; el siguiente arranca en cero.
 
 CONECTADOS NECESARIOS

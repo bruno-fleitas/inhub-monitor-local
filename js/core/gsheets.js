@@ -105,8 +105,9 @@ export function parseAudit(qEstados, qHus, qUsers) {
   for (const r of qHus.slice(1)) { const d = isoDate(r[0]); if (d && String(r[1] || '').trim()) day(d).hus++; }
   for (const r of qUsers.slice(1)) {
     const d = isoDate(r[0]), k = estadoKey(r[2]), n = int(r[3]); if (!d || k === 'OK') continue;
-    const list = auditUsers(r[1]); const who = list.length ? list : ['(sin usuario)'];
-    for (const u of who) { const x = ((users[d] ??= {})[u] ??= { total: 0 }); x[k] = (x[k] || 0) + n; x.total += n; }
+    // cada renglón cuenta una sola vez (si armaron varios usuarios, va al grupo «a + b»), así el total coincide con el resumen
+    const list = auditUsers(r[1]), u = list.length ? list.join(' + ') : '(sin usuario)';
+    const x = ((users[d] ??= {})[u] ??= { total: 0 }); x[k] = (x[k] || 0) + n; x.total += n;
   }
   return { days, users };
 }

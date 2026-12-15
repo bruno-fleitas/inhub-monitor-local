@@ -139,6 +139,23 @@ async function procesarExclusion(file) {
   } catch (e) { if (info) info.textContent = '⚠ ' + e.message; return; }
   paint();
 }
+// El CSV de TMS de Soldati cargado en Resumen ejecutivo sirve como archivo de exclusión:
+// trae la hora de ingreso de cada shipment, así que se excluye lo de antes de la hora de inicio
+// y lo de después de las 00:00 (modo «fuera del horario»). Se usa solo si ese día no hay otro archivo.
+const tmsFile = () => state.sites[SITE]?.files?.tms || null;
+const tmsKey = () => { const f = tmsFile(); return f ? f.name + '|' + f.size + '|' + f.lastModified : ''; };
+function usarTmsResumen(manual) {
+  const f = tmsFile();
+  if (!f) { if (manual) alert('Primero cargá el CSV de TMS de Soldati en Resumen ejecutivo (no hace falta procesarlo).'); return; }
+  live.autoTms = tmsKey();
+  if (adj().fileMode !== 'fuera') saveAdj({ fileMode: 'fuera' });
+  const sel = $('lvExcMode'); if (sel) sel.value = 'fuera';
+  procesarExclusion(f);
+}
+function autoTmsResumen() {
+  const k = tmsKey(); if (!k || live.autoTms === k || adj().csv) return;
+  usarTmsResumen(false);
+}
 function adjInfoText() {
   const a = adj(), c = a.csv, parts = [], hh = h => String(h).padStart(2, '0') + ':00';
   if (a.manual) parts.push('Cantidad manual: ' + N(a.manual));
@@ -641,10 +658,12 @@ function paintConectados() {
 // Solo Site = CIU y auditores que no son de Echeverría (sin «eev» ni «echeverria» en el nombre).
 // Q HU auditado = HU distintas · Q shipments bipeado = renglones con «Shipment Bipeado» completo.
 // Faltante / Sobrante / Cruzado / Sin manifestar = renglones con ese Estado (sin manifestar cuenta como desvío).
-// % desvío = (faltante + sobrante + cruzado + sin manifestar) ÷ Q shipments bipeado.
+// % desvío = desvíos ÷ shipments auditados (todos los renglones de la auditoría: OK + desvíos),
+//   así un faltante grande no da más de 100 %.
 // % auditado s/inhub = Q shipments bipeado ÷ inhub neto de FOS de ese día operativo
-// (bipeado FOS − MELI Air excluido − post CPT/exclusiones), tomado de lo que vio esta app ese día.
-const AUD_COLS = { Faltante: 'Q FALTANTE EN HU', Sobrante: 'Q SOBRANTE EN HU', Cruzado: 'Q CRUZADOS', 'Sin manifestar': 'SIN MANIFESTAR' };
+//   (bipeado FOS − MELI Air excluido − post CPT/exclusiones), tomado de lo que vio esta app ese día.
+// Usuarios: cada renglón con desvío cuenta una vez, así el total coincide con el del resumen.
+const AUD_COLS = { Faltante: 'Faltante', Sobrante: 'Sobrante', Cruzado: 'Cruzados', 'Sin manifestar': 'Sin manif.' };
 function audData() {
   const a = audit(); if (!a?.days) return null;
   const hist = lsGet(LS.hist, {}) || {}, today = opDay();
@@ -654,43 +673,50 @@ function audData() {
     const x = a.days[d], des = AUDIT_ESTADOS.reduce((n, k) => n + (x.est[k] || 0), 0);
     let inhub = Number(hist[d]); if (d === today) { const n = bipNeto(fosSummary()); if (n != null) inhub = n; }
     inhub = Number.isFinite(inhub) && inhub > 0 ? inhub : null;
-    return { d, hus: x.hus, bip: x.bip, est: x.est, des, pDes: x.bip ? 100 * des / x.bip : null, inhub, pAud: inhub ? 100 * x.bip / inhub : null };
+    return { d, hus: x.hus, bip: x.bip, aud: x.rows, est: x.est, des, pDes: x.rows ? 100 * des / x.rows : null, inhub, pAud: inhub ? 100 * x.bip / inhub : null };
   });
-  const T = { hus: sum(rows, r => r.hus), bip: sum(rows, r => r.bip), des: sum(rows, r => r.des), est: {} };
+  const T = { hus: sum(rows, r => r.hus), bip: sum(rows, r => r.bip), aud: sum(rows, r => r.aud), des: sum(rows, r => r.des), est: {} };
   for (const k of AUDIT_ESTADOS) T.est[k] = sum(rows, r => r.est[k] || 0);
   const withIn = rows.filter(r => r.inhub);
   T.inhub = withIn.length ? sum(withIn, r => r.inhub) : null;
-  T.pDes = T.bip ? 100 * T.des / T.bip : null;
+  T.pDes = T.aud ? 100 * T.des / T.aud : null;
   T.pAud = T.inhub ? 100 * sum(withIn, r => r.bip) / T.inhub : null;
   const uDay = live.audUserDay === '*' ? '*' : dates.includes(live.audUserDay) ? live.audUserDay : (rows[0]?.d || '');
   const umap = {};
   for (const d of uDay === '*' ? dates : [uDay]) for (const [u, v] of Object.entries(a.users?.[d] || {})) { const x = umap[u] ??= { total: 0 }; for (const [k, n] of Object.entries(v)) x[k] = (x[k] || 0) + n; }
-  const users = Object.entries(umap).map(([u, v]) => ({ u, ...v })).sort((p, q) => q.total - p.total);
-  return { rows, T, users, uDay, dates, all, at: a.at };
+  const users = Object.entries(umap).map(([u, v]) => ({ u, ...v })).sort((p, q) => (p.u === '(sin usuario)') - (q.u === '(sin usuario)') || q.total - p.total);
+  const uRow = uDay === '*' ? T : rows.find(r => r.d === uDay) || null;
+  return { rows, T, users, uDay, uRow, dates, all, at: a.at };
 }
 function paintAudit() {
   if (!gsAvailable()) return '';
   const v = audData();
-  const head = '<h2>Auditoría PLO · Soldati</h2>';
-  if (!v) return '<section class="aud-card" id="lvAud">' + head + '<p class="muted">Sin datos de auditoría todavía. Tocá «Conectar Google» e iniciá sesión con la cuenta que tiene acceso a la planilla de auditorías.</p></section>';
-  const pill = p => p == null ? '—' : '<span class="aud-pill ' + (p <= 1 ? 'g' : p <= 3 ? 'y' : 'r') + '">' + pf.format(p) + '%</span>';
-  const cell = n => '<td>' + N(n) + '</td>';
-  const tr = (label, r, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + label + '</td>' + cell(r.hus) + cell(r.bip) + Object.keys(AUD_COLS).map(k => '<td' + ((r.est[k] || 0) > 0 && !cls ? ' class="aud-bad"' : '') + '>' + N(r.est[k] || 0) + '</td>').join('') +
-    '<td>' + (cls ? (r.pDes == null ? '—' : pf.format(r.pDes) + '%') : pill(r.pDes)) + '</td><td>' + (r.inhub == null ? '—' : N(r.inhub)) + '</td><td>' + (r.pAud == null ? '—' : pf.format(r.pAud) + '%') + '</td></tr>';
+  const head = '<div class="aud-head"><h3>Auditoría PLO · Soldati</h3>';
+  if (!v) return '<section class="aud-card" id="lvAud">' + head + '</div><p class="muted">Sin datos de auditoría todavía. Tocá «Conectar Google» e iniciá sesión con la cuenta que tiene acceso a la planilla de auditorías.</p></section>';
+  const pc = p => p == null ? '—' : pf.format(p) + '%';
+  const n0 = n => n ? N(n) : '<span class="aud-zero">0</span>';
+  const tr = (label, r, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="aud-left">' + label + '</td><td>' + N(r.hus) + '</td><td>' + N(r.bip) + '</td>' +
+    Object.keys(AUD_COLS).map(k => '<td>' + n0(r.est[k] || 0) + '</td>').join('') +
+    '<td class="aud-strong">' + N(r.des) + '</td><td class="aud-strong">' + pc(r.pDes) + '</td><td>' + (r.inhub == null ? '—' : N(r.inhub)) + '</td><td>' + pc(r.pAud) + '</td></tr>';
   const opt = (val, l, sel) => '<option value="' + val + '"' + (sel ? ' selected' : '') + '>' + l + '</option>';
-  const top = v.users.slice(0, 15);
+  const top = v.users.filter(u => u.u !== '(sin usuario)').slice(0, 10), sinU = v.users.find(u => u.u === '(sin usuario)');
+  const rest = v.users.filter(u => u.u !== '(sin usuario)').slice(10);
+  const restT = rest.reduce((a, u) => { a.total += u.total; for (const k of AUDIT_ESTADOS) a[k] = (a[k] || 0) + (u[k] || 0); return a; }, { total: 0 });
+  const uLine = (name, u, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="aud-left">' + name + '</td><td class="aud-strong">' + N(u.total) + '</td>' + AUDIT_ESTADOS.map(k => '<td>' + (u[k] ? N(u[k]) : '') + '</td>').join('') + '</tr>';
+  const uTot = v.users.reduce((a, u) => { a.total += u.total; for (const k of AUDIT_ESTADOS) a[k] = (a[k] || 0) + (u[k] || 0); return a; }, { total: 0 });
   const when = v.at ? new Date(v.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) : '';
-  return '<section class="aud-card" id="lvAud">' + head +
-    '<p class="muted">Site CIU · sin auditores de Echeverría · planilla leída a las ' + when + '</p>' +
+  const uTitle = v.uDay === '*' ? 'período' : dmy(v.uDay);
+  return '<section class="aud-card" id="lvAud">' + head + '<span class="muted">CIU · sin auditores de Echeverría · leída ' + when + '</span></div>' +
     '<div class="aud-tools" data-snap-hide><label>Días <select id="lvAudDays">' + [[7, 'Últimos 7'], [14, 'Últimos 14'], [30, 'Últimos 30'], [0, 'Todos']].map(([n, l]) => opt(n, l, n === live.audDays)).join('') + '</select></label>' +
-    '<label>Usuarios del día <select id="lvAudUser">' + opt('*', 'Todos los días mostrados', v.uDay === '*') + v.dates.map(d => opt(d, dmy(d), d === v.uDay)).join('') + '</select></label>' +
+    '<label>Usuarios de <select id="lvAudUser">' + opt('*', 'Todo el período', v.uDay === '*') + v.dates.map(d => opt(d, dmy(d), d === v.uDay)).join('') + '</select></label>' +
     '<button class="smallbtn primary" id="lvCopyAud">📋 Copiar imagen</button><button class="smallbtn ghost" id="lvAudRefresh">Actualizar planillas</button><span id="lvCopyAudMsg" class="muted"></span></div>' +
-    '<div class="aud-grid"><div><table class="aud-table"><tr><th>Fecha</th><th>Q HU auditado</th><th>Q shipments bipeado</th>' + Object.values(AUD_COLS).map(x => '<th>' + x + '</th>').join('') + '<th>% desvío</th><th>Inhub FOS neto</th><th>% auditado s/inhub</th></tr>' +
-    v.rows.map(r => tr(dmy(r.d), r)).join('') + tr('Total', v.T, 'aud-total') + '</table></div>' +
-    '<div><table class="aud-table"><tr><th>Usuario con desvíos · ' + (v.uDay === '*' ? 'período' : dmy(v.uDay)) + '</th><th>Desvíos</th><th>Falt.</th><th>Sobr.</th><th>Cruz.</th><th>Sin man.</th></tr>' +
-    (top.length ? top.map(u => '<tr><td class="aud-left">' + esc(u.u) + '</td><td class="aud-bad">' + N(u.total) + '</td>' + AUDIT_ESTADOS.map(k => '<td>' + (u[k] ? N(u[k]) : '') + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="6">Sin desvíos</td></tr>') +
-    (v.users.length > top.length ? '<tr><td colspan="6" class="aud-left">… y ' + (v.users.length - top.length) + ' usuarios más</td></tr>' : '') + '</table></div></div>' +
-    '<p class="lv-oc-foot">% desvío = (faltante + sobrante + cruzados + sin manifestar) ÷ shipments bipeados. Color: verde hasta 1 %, amarillo hasta 3 %, rojo más. Inhub FOS neto = bipeado FOS del día operativo menos MELI Air (si se excluye) y post CPT; se guarda cada día que esta app está abierta (los días sin dato muestran «—»).</p></section>';
+    '<div class="aud-wrap"><table class="aud-table"><tr><th class="aud-left">Fecha</th><th>Q HU<br>auditado</th><th>Q shipments<br>bipeado</th>' + Object.values(AUD_COLS).map(x => '<th>' + x + '</th>').join('') + '<th>Total<br>desvíos</th><th>% desvío</th><th>Inhub FOS<br>neto</th><th>% auditado<br>s/inhub</th></tr>' +
+    v.rows.map(r => tr(dmy(r.d).slice(0, 5), r)).join('') + tr('Total', v.T, 'aud-total') + '</table></div>' +
+    '<div class="aud-wrap aud-users"><table class="aud-table"><tr><th class="aud-left">Usuarios con desvíos · ' + uTitle + '</th><th>Desvíos</th><th>Faltante</th><th>Sobrante</th><th>Cruzados</th><th>Sin manif.</th></tr>' +
+    (top.length || sinU ? top.map(u => uLine(esc(u.u), u)).join('') + (rest.length ? uLine('Otros ' + rest.length + ' usuarios', restT, 'aud-sub') : '') + (sinU ? uLine('Sin usuario de armado', sinU, 'aud-sub') : '') + uLine('Total', uTot, 'aud-total') : '<tr><td colspan="6">Sin desvíos</td></tr>') +
+    '</table></div>' +
+    (v.uRow && v.uRow.des !== uTot.total ? '<p class="lv-oc-foot">⚠ El total de usuarios (' + N(uTot.total) + ') no coincide con el resumen (' + N(v.uRow.des) + '): tocá «Actualizar planillas».</p>' : '') +
+    '<p class="lv-oc-foot" data-snap-hide>% desvío = desvíos ÷ shipments auditados (OK + desvíos). % auditado = bipeados ÷ inhub FOS neto del día (se guarda los días que la app está abierta; si no, «—»). Sin usuario de armado = sobrantes y sin manifestar, que no tienen usuario.</p></section>';
 }
 
 function paintDescargas() {
@@ -753,6 +779,8 @@ function deferPaint(host) {
 function paint() {
   paintStatus();
   const ai = $('lvAdjInfo'); if (ai) ai.innerHTML = adjInfoText();
+  const bt = $('lvExcTms'); if (bt) { const f = tmsFile(); bt.textContent = f ? 'Usar el TMS de Resumen (' + f.name + ')' : 'Usar el TMS de Resumen'; bt.disabled = !f; }
+  autoTmsResumen();
   const mi = $('lvExcN'); if (mi && document.activeElement !== mi) mi.value = adj().manual || '';
   const pi = projInfo(), fi = $('lvFc'), fs = $('lvFcSrc');
   if (fi && document.activeElement !== fi) { fi.value = pi.manual ? pi.v : ''; fi.placeholder = pi.v ? nf.format(pi.v) : 'paquetes'; }
@@ -815,6 +843,7 @@ export function liveView() {
     '<label>Excluir cantidad <input id="lvExcN" type="number" min="0" step="1" placeholder="piezas"></label>' +
     '<label>Archivo <select id="lvExcMode">' + [['fuera', 'Excluir lo de fuera del horario'], ['todos', 'Excluir todos los shipments']].map(([v, l]) => '<option value="' + v + '"' + (adj().fileMode === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     '<label class="lv-file">Excluir por archivo <input id="lvExcFile" type="file" accept=".csv,.txt,.xlsx,.xls"></label>' +
+    '<button class="smallbtn primary" id="lvExcTms" title="Usa el CSV de TMS de Soldati cargado en Resumen ejecutivo">Usar el TMS de Resumen</button>' +
     '<button class="smallbtn ghost" id="lvExcClear">Quitar exclusiones del día</button>' +
     '</div><p id="lvAdjInfo" class="lv-note"></p>' +
     '<p class="muted lv-note">Archivo (CSV o Excel del TMS, o lista de shipments). «Fuera del horario»: excluye los ingresados antes de la hora de inicio o después de las 00:00 del día operativo. «Todos»: excluye todos los shipments del archivo (por ejemplo, un archivo que ya tiene solo los post 00 hs). Se restan del bipeado y, por zona y estado, del Control HU. EasyDocking se cuenta desde la hora de inicio y solo con la fecha del día operativo. Lo cargado vale para el día operativo.</p></article>' +
@@ -831,7 +860,8 @@ export function liveView() {
   $('lvAir').onchange = e => { saveAdj({ excludeAir: e.target.checked }); live.expanded.clear(); paint(); };
   $('lvExcN').onchange = e => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); saveAdj({ manual: n }); paint(); };
   $('lvExcFile').onchange = e => { const f = e.target.files?.[0]; if (f) procesarExclusion(f); e.target.value = ''; };
-  $('lvExcClear').onclick = () => { if (!confirm('¿Quitar la cantidad manual y el archivo de exclusión de este día operativo?')) return; excFile = null; saveAdj({ manual: 0, csv: null }); paint(); };
+  $('lvExcClear').onclick = () => { if (!confirm('¿Quitar la cantidad manual y el archivo de exclusión de este día operativo?')) return; excFile = null; live.autoTms = tmsKey(); saveAdj({ manual: 0, csv: null }); paint(); };
+  $('lvExcTms').onclick = () => usarTmsResumen(true);
   paint();
 }
 
@@ -841,6 +871,8 @@ export function initLive() {
   api().onLoginClosed(() => setTimeout(refresh, 800));
   api().onStatus(d => { if (d?.source === 'fos' && d.ok) setTimeout(refresh, 3000); });
   window.addEventListener('gsheets:update', () => { if ($('lvData')) paint(); });
+  // al elegir el CSV de TMS en Resumen ejecutivo, se usa para excluir lo de fuera del horario
+  const tin = $('tmsS'); if (tin) tin.addEventListener('change', () => setTimeout(paint, 50));
   liveView();
   refresh();
   schedule();
