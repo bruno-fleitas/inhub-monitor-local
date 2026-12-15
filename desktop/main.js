@@ -320,7 +320,7 @@ async function tmsHus(opts) {
       const r = await fetch(U, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pagination: { limit: lim, offset: off, total: 0, pageSelected: Math.floor(off / lim) + 1 }, sort: { by: 'created_date', type: 'desc' }, view: { status: [status], flow: 'sales' } }) });
       if (r.status === 401 || r.status === 403) throw new Error('sesión vencida');
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (!r.ok) { let d = ''; try { d = (await r.text()).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160); } catch (e) {} throw new Error('HTTP ' + r.status + (d ? ' · ' + d : '')); }
       const t = await r.text(); if (t.charAt(0) === '<') throw new Error('sesión vencida');
       return JSON.parse(t);
     };
@@ -329,7 +329,7 @@ async function tmsHus(opts) {
       if (n == null) { n = 0; ((x.count && x.count.children) || []).forEach(k => { n += k.count || 0; }); }
       return { h: String((c.content || {}).code || ''), z: String(c.outbound_channel || ''), n: Number(n) || 0, u: String(l.user_id || (x.users || [])[0] || ''), ut: l.date || '', pos: String((m.position || {}).name || ''), tc: c.date_created || '', tf: dt(m.finished_date) }; };
     const all = async (status, cap) => {
-      const j = await pg(status, 0, 100), tot = (j.pagination && j.pagination.total) || 0, first = j.results || [];
+      const j = await pg(status, 0, 20), tot = (j.pagination && j.pagination.total) || 0, first = j.results || [];
       const step = Math.max(1, first.length || 20), items = first.map(slim), offs = [];
       for (let o = step; o < Math.min(tot, cap); o += step) offs.push(o);
       let i = 0; const run = async () => { while (i < offs.length) { const o = offs[i++]; const r = await pg(status, o, step); (r.results || []).forEach(x => items.push(slim(x))); } };
