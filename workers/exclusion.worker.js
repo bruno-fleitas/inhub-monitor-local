@@ -22,9 +22,9 @@ const CERRADO = new Set(['HU despachado', 'HU finalizado', 'HU en despacho']);
 function parts(v) {
   if (v == null || v === '') return null; const s = String(v).trim();
   let m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (m) return { d: +m[1], m: +m[2], y: +m[3], h: m[4] !== undefined ? +m[4] : null };
+  if (m) return { d: +m[1], m: +m[2], y: +m[3], h: m[4] !== undefined ? +m[4] : null, mi: m[5] !== undefined ? +m[5] : 0 };
   m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (m) return { y: +m[1], m: +m[2], d: +m[3], h: m[4] !== undefined ? +m[4] : null };
+  if (m) return { y: +m[1], m: +m[2], d: +m[3], h: m[4] !== undefined ? +m[4] : null, mi: m[5] !== undefined ? +m[5] : 0 };
   return null;
 }
 function split(line, d) {
@@ -75,9 +75,10 @@ async function process(file, day, startHour, modeReq) {
     if (noHeader) { const id = cleanId(line.split(/[;,\t]/)[0]); if (/^\d{6,}$/.test(id)) { all.add(id); byId.set(id, { zone: '', status: '' }); } return; }
     const f = split(line, d); const id = cleanId(f[si]); if (!id) return;
     all.add(id);
-    const info = { zone: zi >= 0 ? String(f[zi] ?? '').trim() : '', status: ti >= 0 ? statusOf(f[ti]) : '' };
+    const p = ii >= 0 ? parts(f[ii]) : null;
+    const info = { zone: zi >= 0 ? String(f[zi] ?? '').trim() : '', status: ti >= 0 ? statusOf(f[ti]) : '',
+      tmin: p && p.h != null ? Math.round(new Date(p.y, p.m - 1, p.d, p.h, p.mi || 0).getTime() / 60000) : null };
     if (mode === 'todos') { byId.set(id, info); return; }
-    const p = parts(f[ii]);
     if (!p || p.h == null) { sinFecha++; return; }
     const pd = dayNum(p.y, p.m, p.d);
     if (pd === op && p.h < startHour) { antes++; byId.set(id, info); }
@@ -101,14 +102,16 @@ async function process(file, day, startHour, modeReq) {
     if (rest.trim()) handle(rest);
   }
   // detalle por zona: etiquetado / abierto / cerrado (misma regla que Control HU)
-  const byZone = {}; let sinZona = 0;
-  for (const { zone, status } of byId.values()) {
+  const byZone = {}; let sinZona = 0; const times = [];
+  for (const { zone, status, tmin } of byId.values()) {
+    if (tmin != null) times.push(tmin);
     if (!zone) { sinZona++; continue; }
     const z = byZone[zone] || (byZone[zone] = { total: 0, et: 0, ab: 0, ce: 0 });
     z.total++;
     if (ETIQ.has(status)) { z.et++; if (ABIERTO.has(status)) z.ab++; if (CERRADO.has(status)) z.ce++; }
   }
-  return { mode, count: byId.size, rows, unicos: all.size, sinFecha, antes, post00, dentro, anteriores, byZone, sinZona, day, startHour, fileName: file.name };
+  times.sort((a, b) => a - b);
+  return { mode, count: byId.size, times, rows, unicos: all.size, sinFecha, antes, post00, dentro, anteriores, byZone, sinZona, day, startHour, fileName: file.name };
 }
 
 self.onmessage = async e => {

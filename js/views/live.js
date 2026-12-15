@@ -19,7 +19,7 @@ import { state } from '../core/state.js';
 import { onceWorker } from '../core/workers.js';
 import { huConfig } from '../core/config.js';
 import { huTone, huActiveUsers, huCptRows, huSeparateAir } from '../domain/tms.js';
-import { hoursToTarget, fmtDuration } from '../core/time.js';
+import { fmtDuration } from '../core/time.js';
 
 const SITE = 'soldati';
 const FACILITY = 'ARXCF1';
@@ -60,10 +60,12 @@ function projection() {
   return Number($('fcS')?.value) || 0;
 }
 function targetTime() { return state.config.speedTargetTime?.[SITE] || '22:00'; }
+// Horas que faltan hasta una hora del día operativo (si la hora es anterior al inicio del inhub,
+// es de la madrugada siguiente: p. ej. 05:00). Si ya pasó, da negativo (no hay más tiempo ese día).
 function hoursUntil(hhmm) {
-  const [h, m] = String(hhmm).split(':').map(Number); const now = new Date();
-  const end = new Date(now); end.setHours(h || 0, m || 0, 0, 0);
-  return (end - now) / 3600000;
+  const [h, m] = String(hhmm).split(':').map(Number), [y, mo, d] = opDay().split('-').map(Number);
+  const end = new Date(y, mo - 1, d + ((h || 0) < adj().startHour ? 1 : 0), h || 0, m || 0, 0);
+  return (end - Date.now()) / 3600000;
 }
 
 // ---------- día operativo ----------
@@ -120,7 +122,7 @@ async function procesarExclusion(file) {
     const st = adj().startHour;
     const r = await onceWorker(EXC_URL, { type: 'PROCESS_EXCLUSION', file, day: opDay(), startHour: st, mode: adj().fileMode }, p => { if (info) info.textContent = 'Leyendo ' + file.name + '… ' + Math.round(p * 100) + '%'; });
     excFile = file;
-    saveAdj({ csv: { count: r.count, mode: r.mode, fileName: r.fileName, startHour: st, day: r.day, unicos: r.unicos, antes: r.antes, post00: r.post00, dentro: r.dentro, anteriores: r.anteriores, sinFecha: r.sinFecha, byZone: r.byZone, sinZona: r.sinZona, at: Date.now() } });
+    saveAdj({ csv: { count: r.count, mode: r.mode, fileName: r.fileName, startHour: st, day: r.day, unicos: r.unicos, antes: r.antes, post00: r.post00, times: r.times, dentro: r.dentro, anteriores: r.anteriores, sinFecha: r.sinFecha, byZone: r.byZone, sinZona: r.sinZona, at: Date.now() } });
   } catch (e) { if (info) info.textContent = '⚠ ' + e.message; return; }
   paint();
 }
@@ -151,20 +153,33 @@ function addSample(bipeados, air) {
   const last = s[s.length - 1];
   if (last && bipeados < last.b) s = [];           // bajó el total: cambió el día → reinicia
   s.push({ t: now, b: bipeados, a: air || 0 });
-  s = s.filter(x => now - x.t <= 3 * 3600000);
+  s = s.filter(x => now - x.t <= 12 * 3600000);  // 12 h: alcanza para congelar la velocidad pasada la medianoche
   lsSet(LS.samples, s);
 }
-function realSpeed() {
-  const s = lsGet(LS.samples, []); if (!Array.isArray(s) || s.length < 2) return null;
-  const last = s[s.length - 1]; if (Date.now() - last.t > 10 * 60000) return null;
+// Velocidad real = crecimiento del bipeado en ~la última hora.
+// - Solo con lecturas dentro del inhub del día operativo (desde la hora de inicio hasta las 00:00):
+//   después de las 00:00 todo lo bipeado es post 00 hs, así que queda la de la última hora antes del corte.
+// - Se restan los shipments del archivo de exclusión bipeados dentro de esa ventana (por su hora de ingreso).
+function opWindow() {
+  const [y, m, d] = opDay().split('-').map(Number), st = adj().startHour;
+  return { from: new Date(y, m - 1, d, st, 0, 0).getTime(), to: new Date(y, m - 1, d + 1, 0, 0, 0).getTime() };
+}
+function realSpeedInfo() {
+  let s = lsGet(LS.samples, []); if (!Array.isArray(s)) return null;
+  const w = opWindow(), now = Date.now(), frozen = now >= w.to;
+  s = s.filter(x => x.t >= w.from && x.t < w.to); if (s.length < 2) return null;
+  const last = s[s.length - 1]; if (!frozen && now - last.t > 10 * 60000) return null;
   const target = last.t - 3600000;
-  // base: la muestra más cercana a hace 1 hora; mínimo 15 minutos de historia
   let base = s[0]; for (const x of s) if (x.t <= target) base = x;
   const hrs = (last.t - base.t) / 3600000;
   if (hrs < 0.25) return null;
   const v = x => x.b - (adj().excludeAir ? (x.a || 0) : 0);
-  return (v(last) - v(base)) / hrs;
+  // shipments del archivo bipeados dentro de la ventana medida
+  const times = adj().csv?.times || []; let ex = 0;
+  if (times.length) { const lo = base.t / 60000, hi = last.t / 60000; for (const t of times) { if (t > hi) break; if (t > lo) ex++; } }
+  return { speed: Math.max(0, (v(last) - v(base) - ex) / hrs), frozen, excl: ex, until: last.t };
 }
+function realSpeed() { const r = realSpeedInfo(); return r ? r.speed : null; }
 
 // ---------- datos FOS ----------
 function fosSummary() {
@@ -359,7 +374,8 @@ function paintSpeed() {
     '<table class="lv-oc-table">' + rows + '<tr class="lv-oc-gap"><td colspan="3"></td></tr>' +
     '<tr><td>Velocidad Real</td><td>' + N0(d.real) + '</td><td class="' + dcls + '">' + diffTxt(d.diff) + '</td></tr></table>' +
     '<p class="lv-oc-foot">' + [
-      d.real == null ? 'Velocidad real: se calcula con al menos 15 min de lecturas.' : 'Velocidad real vs descarga x hora necesaria hasta las ' + targetTime() + ': verde = arriba, rojo = abajo.',
+      d.real == null ? 'Velocidad real: se calcula con al menos 15 min de lecturas dentro del inhub del día operativo.' : 'Velocidad real vs descarga x hora necesaria hasta las ' + targetTime() + ': verde = arriba, rojo = abajo.',
+      (() => { const r = realSpeedInfo(); if (!r) return ''; return (r.frozen ? 'Velocidad congelada en la última hora antes de las 00:00 (lo de después es post 00 hs).' : '') + (r.excl ? ' Se descontaron ' + nf.format(r.excl) + ' shipments del archivo bipeados en esa hora.' : ''); })(),
       (d.exc || d.air) && d.bipFos != null ? 'Bipeado ajustado: FOS ' + nf.format(d.bipFos) + (d.air ? ' − MELI Air ' + nf.format(d.air) : '') + (d.exc ? ' − ' + nf.format(d.exc) + ' excluidos' : '') + '.' : '',
       'Arribado desde las ' + String(adj().startHour).padStart(2, '0') + ':00.'
     ].filter(Boolean).join(' ') + '</p>' +
@@ -557,7 +573,7 @@ function planHu() {
   const processed = h ? h.tot.abierto + h.tot.cerrado + (adj().excludeAir ? 0 : h.air.abierto + h.air.cerrado) : null;
   const goal = fc ? Math.ceil(fc * c.targetPct / 100) : null;
   const remaining = goal != null && processed != null ? Math.max(0, goal - processed) : null;
-  const hours = hoursToTarget(Date.now(), c.targetTime);
+  const hours = Math.max(0, hoursUntil(c.targetTime));
   const pph = remaining != null && hours > 0 ? remaining / hours : null;
   const need = pph != null ? Math.ceil(pph / c.prod) : null;
   const cs = conectadosCsv();
