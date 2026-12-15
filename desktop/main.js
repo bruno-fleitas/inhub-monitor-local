@@ -23,6 +23,13 @@ const G_SHEETS = {
   audit: '1tglNaZl4KsMSibIe72ziz3LmQ_3KXFtoSMb17CK-354'   // Auditorías de HU (Acumulado)
 };
 
+// TMS (HUs abiertas/cerradas con su último usuario y su ocupación MLF) y Back office de envíos (medidas)
+const TMS_ORIGIN = 'https://tms.adminml.com';
+const TMS_PARTITION = 'persist:tms-inhub';
+const TMS_HOME = TMS_ORIGIN + '/fos-assembly-reports/hu-list/sales';
+const BO_ORIGIN = 'https://shipping-bo.adminml.com';
+const BO_PARTITION = 'persist:bo-inhub';
+
 // Puertos fijos para que el navegador interno conserve lo guardado (proyectados, planes) entre aperturas.
 const PORTS = Array.from({ length: 11 }, (_, i) => 17845 + i);
 let baseUrl = '';
@@ -40,6 +47,7 @@ let edLogin = null;
 let fosWorker = null;
 let edWorker = null;
 let gLogin = null;
+let tmsLogin = null, tmsWorker = null, boLogin = null, boWorker = null;
 let gWorker = null;
 let csrfToken = '';
 
@@ -286,6 +294,141 @@ function openGoogleLogin() {
     .catch(e => send('live:status', { source: 'google', ok: false, message: 'No se pudo abrir Google: ' + e.message }));
 }
 
+// ---------- TMS: HUs y MLF ----------
+// Se consulta desde una página del TMS abierta en segundo plano, con la sesión del usuario.
+async function tmsPage() {
+  if (!tmsWorker || tmsWorker.isDestroyed()) { tmsWorker = hiddenWindow(TMS_PARTITION); tmsWorker.on('closed', () => { tmsWorker = null; }); }
+  if (!tmsWorker.webContents.getURL().startsWith(TMS_ORIGIN + '/')) {
+    await withTimeout(tmsWorker.loadURL(TMS_HOME), 45000, 'El TMS tardó demasiado en abrir.');
+    if (!tmsWorker.webContents.getURL().startsWith(TMS_ORIGIN + '/')) throw new Error('SIN_SESION_TMS');
+  }
+  return tmsWorker.webContents;
+}
+const tmsRun = async (code, ms = 120000) => {
+  const wc = await tmsPage();
+  const r = await withTimeout(wc.executeJavaScript(code, true), ms, 'El TMS tardó demasiado en responder.');
+  if (r && r.error) { if (/sesi[oó]n|401|403|fetch/i.test(r.error)) { if (tmsWorker && !tmsWorker.isDestroyed()) tmsWorker.close(); throw new Error('SIN_SESION_TMS'); } throw new Error('TMS: ' + r.error); }
+  return r;
+};
+// Listado de HUs (estado created = abiertas, finished = cerradas). Se trae en páginas, de a 4 a la vez.
+async function tmsHus(opts) {
+  const caps = { created: 1500, finished: Math.min(Math.max(Number(opts?.finishedCap) || 4000, 0), 6000) };
+  const want = opts?.finished ? ['created', 'finished'] : ['created'];
+  return tmsRun(`(async () => {
+    const U = '/fos-assembly-reports/api/bff/containers-view/search';
+    const pg = async (status, off, lim) => {
+      const r = await fetch(U, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pagination: { limit: lim, offset: off, total: 0, pageSelected: Math.floor(off / lim) + 1 }, sort: { by: 'created_date', type: 'desc' }, view: { status: [status], flow: 'sales' } }) });
+      if (r.status === 401 || r.status === 403) throw new Error('sesión vencida');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const t = await r.text(); if (t.charAt(0) === '<') throw new Error('sesión vencida');
+      return JSON.parse(t);
+    };
+    const dt = s => s && String(s).indexOf('0001') !== 0 ? s : null;
+    const slim = x => { const c = x.container || {}, m = x.mouting || {}, l = x.last_event || {}; let n = m.count;
+      if (n == null) { n = 0; ((x.count && x.count.children) || []).forEach(k => { n += k.count || 0; }); }
+      return { h: String((c.content || {}).code || ''), z: String(c.outbound_channel || ''), n: Number(n) || 0, u: String(l.user_id || (x.users || [])[0] || ''), ut: l.date || '', pos: String((m.position || {}).name || ''), tc: c.date_created || '', tf: dt(m.finished_date) }; };
+    const all = async (status, cap) => {
+      const j = await pg(status, 0, 100), tot = (j.pagination && j.pagination.total) || 0, first = j.results || [];
+      const step = Math.max(1, first.length || 20), items = first.map(slim), offs = [];
+      for (let o = step; o < Math.min(tot, cap); o += step) offs.push(o);
+      let i = 0; const run = async () => { while (i < offs.length) { const o = offs[i++]; const r = await pg(status, o, step); (r.results || []).forEach(x => items.push(slim(x))); } };
+      await Promise.all([run(), run(), run(), run()]);
+      return { tot, items };
+    };
+    try {
+      const out = {};
+      for (const st of ${JSON.stringify(want)}) out[st] = await all(st, ${JSON.stringify(caps)}[st]);
+      return out;
+    } catch (e) { return { error: e.message || String(e) }; }
+  })()`, 180000);
+}
+// Ocupación MLF (%) de cada HU, leída de su página de detalle (corta la descarga apenas encuentra el dato)
+async function tmsMlf(hus) {
+  const list = (Array.isArray(hus) ? hus : []).map(String).filter(h => /^[A-Za-z0-9_-]{4,40}$/.test(h)).slice(0, 80);
+  if (!list.length) return {};
+  return tmsRun(`(async () => {
+    const one = async h => {
+      const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 20000);
+      try {
+        const r = await fetch('/fos-assembly-reports/v2/hu-detail/' + encodeURIComponent(h), { credentials: 'include', signal: ac.signal });
+        if (r.status === 401 || r.status === 403) throw new Error('sesión vencida');
+        if (!r.ok) return null;
+        const rd = r.body.getReader(), dec = new TextDecoder(); let s = '', b = 0;
+        for (;;) { const o = await rd.read(); if (o.done) return null; b += o.value.length; s += dec.decode(o.value, { stream: true });
+          const m = s.match(/load\\\\?":\\{[^}]*\\}/); if (m) { ac.abort(); const p = m[0].match(/percentage\\\\?":([\\d.]+)/); return p ? +p[1] : null; }
+          if (b > 250000) { ac.abort(); return null; } }
+      } catch (e) { if (/sesi/.test(e.message)) throw e; return null; } finally { clearTimeout(tm); }
+    };
+    try {
+      const L = ${JSON.stringify(list)}, out = {}; let i = 0;
+      const run = async () => { while (i < L.length) { const h = L[i++]; const p = await one(h); if (p != null) out[h] = p; } };
+      await Promise.all([run(), run(), run(), run(), run(), run()]);
+      return { map: out };
+    } catch (e) { return { error: e.message || String(e) }; }
+  })()`, 150000).then(r => r.map || {});
+}
+function openTmsLogin() {
+  if (tmsLogin && !tmsLogin.isDestroyed()) { tmsLogin.focus(); return; }
+  tmsLogin = new BrowserWindow({ width: 1100, height: 820, title: 'Iniciar sesión en TMS (se cierra sola al terminar)', webPreferences: { partition: TMS_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  const w = tmsLogin;
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const check = () => {
+    if (w.isDestroyed()) return;
+    if (w.webContents.getURL().startsWith(TMS_HOME)) { send('live:status', { source: 'tms', ok: true, message: 'Sesión TMS iniciada' }); setTimeout(() => { if (!w.isDestroyed()) w.close(); }, 2500); }
+  };
+  w.webContents.on('did-navigate', check); w.webContents.on('did-navigate-in-page', check); w.webContents.on('did-finish-load', check);
+  w.on('closed', () => { if (tmsLogin === w) tmsLogin = null; if (tmsWorker && !tmsWorker.isDestroyed()) tmsWorker.close(); send('live:login-closed', { source: 'tms' }); });
+  w.loadURL(TMS_HOME).catch(e => send('live:status', { source: 'tms', ok: false, message: 'No se pudo abrir TMS: ' + e.message }));
+}
+
+// ---------- Back office de envíos: medidas y peso por shipment ----------
+async function boPage() {
+  if (!boWorker || boWorker.isDestroyed()) { boWorker = hiddenWindow(BO_PARTITION); boWorker.on('closed', () => { boWorker = null; }); }
+  if (!boWorker.webContents.getURL().startsWith(BO_ORIGIN + '/')) {
+    await withTimeout(boWorker.loadURL(BO_ORIGIN + '/robots.txt'), 45000, 'El back office tardó demasiado en abrir.');
+    if (!boWorker.webContents.getURL().startsWith(BO_ORIGIN + '/')) throw new Error('SIN_SESION_BO');
+  }
+  return boWorker.webContents;
+}
+async function boDims(ids) {
+  const list = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(id => /^\d{6,15}$/.test(id)))].slice(0, 300);
+  if (!list.length) return {};
+  const wc = await boPage();
+  const r = await withTimeout(wc.executeJavaScript(`(async () => {
+    const re1 = /"dimensions":\\{"length":"([\\d.]+)","width":"([\\d.]+)","height":"([\\d.]+)","weight":"([\\d.]+)"\\}/;
+    const re2 = /"dimensions":\\{"width":([\\d.]+),"length":([\\d.]+),"weight":([\\d.]+),"height":([\\d.]+)\\}/;
+    const parse = t => { let m = re1.exec(t); if (m) return { l: +m[1], w: +m[2], h: +m[3], g: +m[4] }; m = re2.exec(t); if (m) return { w: +m[1], l: +m[2], g: +m[3], h: +m[4] }; return null; };
+    const one = async id => {
+      const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 25000);
+      try {
+        const r = await fetch('/sauron/shipments/shipment/' + id, { credentials: 'include', signal: ac.signal });
+        if (r.status === 401 || r.status === 403) throw new Error('sesión vencida');
+        if (!r.ok) return null;
+        const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', got = 0;
+        for (;;) { const c = await rd.read(); if (c.done) return parse(buf); buf += dec.decode(c.value, { stream: true }); got += c.value.length;
+          const p = parse(buf); if (p) { ac.abort(); return p; } if (got > 700000) { ac.abort(); return null; } }
+      } catch (e) { if (/sesi|Failed to fetch/i.test(e.message)) throw new Error('sesión vencida'); return null; } finally { clearTimeout(tm); }
+    };
+    try {
+      const L = ${JSON.stringify(list)}, out = {}; let i = 0;
+      const run = async () => { while (i < L.length) { const id = L[i++]; const p = await one(id); out[id] = p || { err: 'sin datos' }; } };
+      await Promise.all([run(), run(), run(), run()]);
+      return { map: out };
+    } catch (e) { return { error: e.message || String(e) }; }
+  })()`, true), 300000, 'El back office tardó demasiado en responder.');
+  if (r && r.error) { if (/sesi/i.test(r.error)) { if (boWorker && !boWorker.isDestroyed()) boWorker.close(); throw new Error('SIN_SESION_BO'); } throw new Error('Back office: ' + r.error); }
+  return r.map || {};
+}
+function openBoLogin() {
+  if (boLogin && !boLogin.isDestroyed()) { boLogin.focus(); return; }
+  boLogin = new BrowserWindow({ width: 1100, height: 820, title: 'Back office de envíos: iniciá sesión y cerrá esta ventana', webPreferences: { partition: BO_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  const w = boLogin;
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.on('closed', () => { if (boLogin === w) boLogin = null; if (boWorker && !boWorker.isDestroyed()) boWorker.close(); send('live:login-closed', { source: 'bo' }); });
+  w.loadURL(BO_ORIGIN + '/sauron/').catch(e => send('live:status', { source: 'bo', ok: false, message: 'No se pudo abrir el back office: ' + e.message }));
+}
+
 // ---------- IPC ----------
 const wrap = fn => async (_e, ...args) => {
   try { return { ok: true, data: await fn(...args) }; }
@@ -308,6 +451,11 @@ ipcMain.handle('live:fos-get', wrap(url => {
 }));
 ipcMain.handle('live:app-version', () => app.getVersion());
 ipcMain.handle('live:connect-google', () => { openGoogleLogin(); return { ok: true }; });
+ipcMain.handle('live:connect-tms', () => { openTmsLogin(); return { ok: true }; });
+ipcMain.handle('live:connect-bo', () => { openBoLogin(); return { ok: true }; });
+ipcMain.handle('live:tms-hus', wrap(opts => tmsHus(opts)));
+ipcMain.handle('live:tms-mlf', wrap(hus => tmsMlf(hus)));
+ipcMain.handle('live:bo-dims', wrap(ids => boDims(ids)));
 ipcMain.handle('live:google-csv', wrap((key, params) => googleCsv(key, params)));
 
 // ---------- ventana principal ----------
@@ -326,7 +474,7 @@ function createMainWindow() {
   mainWindow.loadURL(baseUrl + 'index.html');
   mainWindow.on('closed', () => {
     mainWindow = null;
-    [fosWorker, edWorker, gWorker].forEach(w => { if (w && !w.isDestroyed()) w.close(); });
+    [fosWorker, edWorker, gWorker, tmsWorker, boWorker].forEach(w => { if (w && !w.isDestroyed()) w.close(); });
   });
 }
 

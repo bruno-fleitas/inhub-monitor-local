@@ -983,3 +983,24 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .hu-dashboard .hu-cpt-full .hu-table tr.total td,.lv-hudash .hu-table tr.total td{background:#3a2f05!important;color:#facc15!important;font-weight:900;font-size:15px;border-top:2px solid #facc15}
 .lv-hudash .hu-summary tr:nth-child(2) td{color:#facc15;font-weight:900;font-size:1.15em}
 .nav-pin{display:block;width:100%;text-align:left;border:0;border-radius:9px;background:transparent;cursor:pointer;margin:-8px 0 12px;padding:8px 10px;font-size:12px;font-weight:700;color:#93c5fd}.nav-pin:hover{background:var(--sidebar2)}
+/* ---------- HUs en vivo · MLF ---------- */
+.mlf-card{max-width:1200px}
+.mlf-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:10px 0}
+.mlf-kpis>div{background:#f6f8fb;border:1px solid #e5eaf1;border-radius:9px;padding:8px 10px}
+.mlf-kpis span{display:block;font-size:11px;color:#5f6f86;font-weight:700}
+.mlf-kpis b{font-size:20px;color:#0f2f57}
+.mlf-kpis .wa b{color:#c2410c}
+.mlf-sem{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 2px}
+.mlf-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #e5eaf1;border-radius:999px;padding:3px 10px;font-size:12px;background:#fff}
+.mlf-chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.s-r i,.mlf-p.s-r em u{background:#dc2626}.s-o i,.mlf-p.s-o em u{background:#ea580c}.s-y i,.mlf-p.s-y em u{background:#ca8a04}.s-g i,.mlf-p.s-g em u{background:#16a34a}.s-na i{background:#94a3b8}
+.mlf-p{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end;min-width:96px}
+.mlf-p b{min-width:40px;text-align:right}
+.mlf-p.s-r b{color:#b91c1c}.mlf-p.s-o b{color:#c2410c}.mlf-p.s-y b{color:#a16207}.mlf-p.s-g b{color:#15803d}.mlf-p.s-na{color:#94a3b8}
+.mlf-p em{display:inline-block;width:46px;height:6px;border-radius:4px;background:#e5eaf1;overflow:hidden}
+.mlf-p em u{display:block;height:100%}
+.mlf-list{max-height:460px;overflow:auto}
+.aud-table tr.mlf-rev td{background:#fff7ed}
+.mlf-revtag{display:inline-block;margin-left:4px;font-size:10px;font-weight:800;color:#c2410c;background:#ffedd5;border-radius:6px;padding:1px 5px}
+.aud-table td.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+@media(max-width:900px){.mlf-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}

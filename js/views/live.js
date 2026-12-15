@@ -34,7 +34,9 @@ const LS = {
   adjust: 'live_adjust_' + SITE,
   hucfg: 'live_hucfg_' + SITE,
   target: 'live_target_' + SITE,     // hora de fin del inhub (velocidad necesaria)
-  hist: 'live_inhub_hist_' + SITE    // inhub neto por día operativo (para % auditado)
+  hist: 'live_inhub_hist_' + SITE,   // inhub neto por día operativo (para % auditado)
+  mlf: 'live_mlf_' + SITE,           // ocupación MLF leída por HU { hu: [porcentaje, leído_ms] }
+  dims: 'live_bo_dims'               // medidas del back office { shipment: [largo, ancho, alto, peso_g] }
 };
 const EXC_URL = './workers/exclusion.worker.js?v=live-3';
 
@@ -44,7 +46,9 @@ const live = {
   fos: null, fosError: '', fosNeedsLogin: false,
   ed: null, edError: '', edNeedsLogin: false,
   lastRun: null, expanded: new Set(), groupBy: 'cptola', cptFilter: '',
-  audDays: 7, audUserDay: ''
+  audDays: 7, audUserDay: '',
+  tms: null, tmsError: '', tmsNeedsLogin: false, tmsBusy: false, tmsPaused: false,
+  mlfVer: 'm84', mlfEst: 'all', mlfQ: ''
 };
 
 // ---------- utilidades ----------
@@ -314,8 +318,16 @@ async function verShipments(z) {
   modal('<h3>Shipments pendientes de armado · CPT ' + z.cpt + ' · ' + esc(z.zona) + '</h3><p>Cargando…</p>');
   try {
     const r = await traerShipments(z);
-    modal('<h3>Shipments pendientes de armado · CPT ' + z.cpt + ' · ' + esc(z.zona) + '</h3><p class="muted">' + N(r.rows.length) + (r.total != null ? ' de ' + N(r.total) : '') + ' shipments' + (r.warn ? ' · ⚠ ' + r.warn : '') + '</p><button class="primary" id="lvShipCsv">Exportar CSV</button>' + shipTable(r.rows));
-    $('lvShipCsv').onclick = () => csv(r.rows, 'shipments_' + z.zona + '_cpt' + z.cpt.replace(':', ''));
+    const show = rows => {
+      modal('<h3>Shipments pendientes de armado · CPT ' + z.cpt + ' · ' + esc(z.zona) + '</h3><p class="muted">' + N(rows.length) + (r.total != null ? ' de ' + N(r.total) : '') + ' shipments' + (r.warn ? ' · ⚠ ' + r.warn : '') + '</p><button class="primary" id="lvShipCsv">Exportar CSV</button>' +
+        (api()?.boDims ? ' <button class="secondary" id="lvShipDims">Agregar medidas (back office)</button> <span id="lvShipDimsMsg" class="muted"></span>' : '') + shipTable(rows));
+      $('lvShipCsv').onclick = () => csv(rows, 'shipments_' + z.zona + '_cpt' + z.cpt.replace(':', ''));
+      const b = $('lvShipDims'); if (b) b.onclick = async () => {
+        try { const c = await traerMedidas(rows.slice(0, 1000).map(x => x.shipmentId), (a, n) => { $('lvShipDimsMsg').textContent = 'Consultando ' + a + ' de ' + n + '…'; }); show(rows.map(x => ({ ...x, ...dimCols(x.shipmentId, c) }))); }
+        catch (e) { $('lvShipDimsMsg').textContent = e.message; }
+      };
+    };
+    show(r.rows);
   } catch (e) { modal('<h3>Shipments</h3><p>No se pudo traer la lista: ' + esc(e.message) + '</p>'); }
 }
 async function exportarShipments() {
@@ -330,6 +342,153 @@ async function exportarShipments() {
   }
   if (rows.length) csv(rows, 'shipments_pendientes' + (live.cptFilter ? '_cpt' + hora(live.cptFilter).replace(':', '') : '_todos'));
   modal('<h3>Listo</h3><p>' + N(rows.length) + ' shipments de ' + zs.length + ' zonas' + (cancel ? ' (cancelado)' : '') + '.</p>' + (fallas.length ? '<p>⚠ Fallaron: ' + esc(fallas.join(', ')) + '</p>' : ''));
+}
+
+// ---------- TMS en vivo: HUs, usuarios activos y MLF ----------
+// Listado de HUs del TMS (abiertas cada minuto, cerradas cada 5 min). Users activos = usuarios con
+// el último movimiento de alguna HU en los últimos N minutos (los de Control HU, 10 por defecto).
+// MLF = % de ocupación de cada HU, leído de su detalle en el TMS (abiertas cada ~2,5 min; cerradas una vez).
+const TMS_FIN_EVERY = 5 * 60 * 1000, MLF_EVERY = 150 * 1000, MLF_REV = 30;
+const tmsFresh = () => !!live.tms?.at && Date.now() - live.tms.at < 5 * 60 * 1000;
+function opStartMs() { const st = adj().startHour; return new Date(opDay() + 'T' + String(st).padStart(2, '0') + ':00:00-03:00').getTime(); }
+function zoneCptMap() {
+  const m = new Map(), main = live.fos?.reports?.[0];
+  for (const g of main?.data?.cpts || []) for (const d of g.details || [])
+    m.set(String(d.zone || '').trim().toUpperCase(), Number(new Date(d.cpt || g.cpt).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ })));
+  return m;
+}
+function tmsHuRows() {
+  const t = live.tms; if (!t) return [];
+  const from = opStartMs(), zc = zoneCptMap(), cache = lsGet(LS.mlf, {}) || {}, seen = new Set(), out = [];
+  const add = (x, est) => {
+    if (!x?.h || seen.has(x.h)) return;
+    if (est === 'Cerrada' && Math.max(Date.parse(x.tf || '') || 0, Date.parse(x.tc || '') || 0) < from) return; // cerradas de otro día operativo
+    seen.add(x.h);
+    const z = String(x.z || '').trim(), c = cache[x.h];
+    out.push({ ...x, z, est, cpt: zc.get(z.toUpperCase()), air: isAirZone(z), p: c ? c[0] : null });
+  };
+  (t.open || []).forEach(x => add(x, 'Abierta')); (t.fin || []).forEach(x => add(x, 'Cerrada'));
+  return out;
+}
+function tmsUsers() {
+  if (!tmsFresh()) return null;
+  const mins = Math.max(1, Number(huConfig(SITE).activeMinutes) || 10), now = Date.now(), byCpt = new Map(), uniq = new Set(), air = new Set();
+  let last = 0;
+  for (const x of tmsHuRows()) {
+    const t = Date.parse(x.ut || ''); if (!x.u || !t) continue; last = Math.max(last, t);
+    if (now - t > mins * 60000) continue;
+    if (x.air) { air.add(x.u); continue; }
+    uniq.add(x.u);
+    if (x.cpt != null) { if (!byCpt.has(String(x.cpt))) byCpt.set(String(x.cpt), new Set()); byCpt.get(String(x.cpt)).add(x.u); }
+  }
+  return { m: new Map([...byCpt].map(([k, v]) => [k, v.size])), uniq: uniq.size, dup: [...byCpt.values()].reduce((n, v) => n + v.size, 0), air: air.size, at: last || now, tms: true, mins };
+}
+async function refreshMlf() {
+  if (!api()?.tmsMlf || !live.tms) return;
+  const cache = lsGet(LS.mlf, {}) || {}, now = Date.now(), rows = tmsHuRows();
+  const abiertas = rows.filter(x => x.est === 'Abierta' && (!cache[x.h] || now - cache[x.h][1] > MLF_EVERY)).sort((a, b) => (cache[a.h]?.[1] || 0) - (cache[b.h]?.[1] || 0));
+  // cerradas: una lectura después del cierre alcanza
+  const cerradas = rows.filter(x => x.est === 'Cerrada' && (!cache[x.h] || cache[x.h][1] < (Date.parse(x.tf || '') || 0)));
+  const pedir = [...abiertas, ...cerradas].slice(0, 80).map(x => x.h);
+  if (!pedir.length) return;
+  const r = await api().tmsMlf(pedir);
+  if (!r.ok) { if (r.needsLogin) { live.tmsNeedsLogin = true; live.tmsPaused = true; } return; }
+  for (const h of pedir) if (r.data[h] != null) cache[h] = [r.data[h], Date.now()];
+  const vivos = new Set(rows.map(x => x.h)), out = {};
+  for (const [k, v] of Object.entries(cache)) if (vivos.has(k)) out[k] = v;
+  lsSet(LS.mlf, out);
+}
+async function refreshTms(force) {
+  if (!api()?.tmsHus || live.tmsBusy || (live.tmsPaused && !force)) return;
+  live.tmsBusy = true;
+  try {
+    const needFin = force || !live.tms?.finAt || Date.now() - live.tms.finAt > TMS_FIN_EVERY;
+    const r = await api().tmsHus({ finished: needFin });
+    if (r.ok) {
+      const t = live.tms || { open: [], fin: [] };
+      t.open = r.data.created?.items || []; t.totOpen = r.data.created?.tot || t.open.length; t.at = Date.now();
+      if (r.data.finished) { t.fin = r.data.finished.items || []; t.totFin = r.data.finished.tot || t.fin.length; t.finAt = Date.now(); }
+      live.tms = t; live.tmsError = ''; live.tmsNeedsLogin = false; live.tmsPaused = false;
+      await refreshMlf();
+    } else {
+      live.tmsError = r.needsLogin ? '' : r.error; live.tmsNeedsLogin = !!r.needsLogin;
+      if (r.needsLogin) live.tmsPaused = true; // no insistir hasta que se conecte
+    }
+  } finally { live.tmsBusy = false; }
+  paint();
+}
+const semMlf = p => p == null ? 'na' : p >= 100 ? 'g' : p >= 70 ? 'y' : p >= 40 ? 'o' : 'r';
+const SEM_TXT = { r: 'Crítico (menos de 40 %)', o: 'Bajo (40 a 69 %)', y: 'Casi (70 a 99 %)', g: 'Completo (100 % o más)', na: 'Sin dato todavía' };
+function paintMlf() {
+  if (!api()?.tmsHus) return '';
+  const head = '<div class="aud-head"><h3>HUs en vivo · MLF (TMS)</h3>';
+  if (!live.tms) return '<section class="aud-card mlf-card" id="lvMlf">' + head + '</div><p class="muted">' + (live.tmsNeedsLogin ? 'Tocá «Conectar TMS» e iniciá sesión: trae las HUs abiertas y cerradas, quién las arma y su ocupación MLF.' : live.tmsError ? esc(live.tmsError) : live.tmsBusy ? 'Leyendo HUs del TMS…' : 'Tocá «Conectar TMS» para ver las HUs en vivo.') + '</p></section>';
+  const t0 = tmsHuRows().filter(x => !(adj().excludeAir && x.air)), q = live.mlfQ.trim().toLowerCase();
+  const base = t0.filter(x => (live.mlfEst === 'all' || x.est === live.mlfEst) && (!q || x.h.toLowerCase().includes(q) || x.z.toLowerCase().includes(q) || x.u.toLowerCase().includes(q)));
+  base.forEach(x => { x.s = semMlf(x.p); x.rev = x.n < MLF_REV && x.s !== 'g' && x.s !== 'na'; });
+  const V = live.mlfVer, L = base.filter(x => V === 'm84' ? x.p != null && x.p <= 84 : V === 'rev' ? x.rev : V === 'bajo' ? x.s !== 'g' && x.s !== 'na' : true);
+  const ord = { r: 0, o: 1, y: 2, na: 3, g: 4 };
+  L.sort((a, b) => (b.rev - a.rev) || (ord[a.s] - ord[b.s]) || ((a.p ?? 999) - (b.p ?? 999)) || (a.n - b.n));
+  const cnt = { r: 0, o: 0, y: 0, g: 0, na: 0 }; base.forEach(x => cnt[x.s]++);
+  const conDato = base.filter(x => x.p != null), prom = conDato.length ? sum(conDato, x => x.p) / conDato.length : null;
+  const u = tmsUsers(), abiertas = t0.filter(x => x.est === 'Abierta').length, cerradas = t0.filter(x => x.est === 'Cerrada').length;
+  const S = new Map(); for (const x of L) { const k = x.z || '—'; const g = S.get(k) || { z: k, cpt: x.cpt, hu: 0, n: 0, rev: 0, pp: 0, pc: 0 }; g.hu++; g.n += x.n; if (x.rev) g.rev++; if (x.p != null) { g.pp += x.p; g.pc++; } S.set(k, g); }
+  const SA = [...S.values()].sort((a, b) => b.rev - a.rev || b.hu - a.hu);
+  const hm = iso => { const d = Date.parse(iso || ''); return d ? new Date(d).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', timeZone: TZ }) : '—'; };
+  const bar = x => x.p == null ? '<span class="mlf-p s-na">…</span>' : '<span class="mlf-p s-' + x.s + '"><b>' + Math.round(x.p) + ' %</b><em><u style="width:' + Math.min(100, x.p) + '%"></u></em></span>';
+  const opt = (v, l, sel) => '<option value="' + v + '"' + (sel ? ' selected' : '') + '>' + l + '</option>';
+  const MAX = 300, when = new Date(live.tms.at).toLocaleTimeString('es-AR', { hourCycle: 'h23' });
+  const faltan = base.length - conDato.length;
+  return '<section class="aud-card mlf-card" id="lvMlf">' + head + '<span class="muted">TMS en vivo · ' + when + (live.tmsError ? ' · ⚠ ' + esc(live.tmsError) : '') + '</span></div>' +
+    '<div class="mlf-kpis"><div><span>HUs abiertas</span><b>' + N(abiertas) + '</b></div><div><span>Cerradas en el día</span><b>' + N(cerradas) + '</b></div><div><span>Users activos</span><b>' + (u ? N(u.uniq + (adj().excludeAir ? 0 : u.air)) : '—') + '</b></div><div><span>MLF promedio</span><b>' + (prom == null ? '—' : Math.round(prom) + ' %') + '</b></div><div class="' + (base.filter(x => x.rev).length ? 'wa' : '') + '"><span>A revisar (&lt; ' + MLF_REV + ' pzs)</span><b>' + N(base.filter(x => x.rev).length) + '</b></div></div>' +
+    '<div class="mlf-sem">' + ['r', 'o', 'y', 'g', 'na'].map(c => '<span class="mlf-chip s-' + c + '" title="' + SEM_TXT[c] + '"><i></i>' + SEM_TXT[c].split(' (')[0] + ' <b>' + N(cnt[c]) + '</b></span>').join('') + '</div>' +
+    '<div class="aud-tools" data-snap-hide><label>Ver <select id="lvMlfVer">' + opt('m84', 'HU con 84 % o menos', V === 'm84') + opt('bajo', 'Todas bajo 100 %', V === 'bajo') + opt('rev', 'A revisar (menos de ' + MLF_REV + ' pzs)', V === 'rev') + opt('todas', 'Todas las HU', V === 'todas') + '</select></label>' +
+    '<label>Estado <select id="lvMlfEst">' + opt('all', 'Abiertas y cerradas', live.mlfEst === 'all') + opt('Abierta', 'Abiertas', live.mlfEst === 'Abierta') + opt('Cerrada', 'Cerradas', live.mlfEst === 'Cerrada') + '</select></label>' +
+    '<label>Buscar <input id="lvMlfQ" type="search" value="' + esc(live.mlfQ) + '" placeholder="HU, subca o usuario"></label>' +
+    '<button class="smallbtn primary" id="lvCopyMlf">📋 Copiar imagen</button><button class="smallbtn ghost" id="lvMlfCsv">Exportar CSV</button><span id="lvCopyMlfMsg" class="muted"></span></div>' +
+    '<div class="aud-wrap mlf-list"><table class="aud-table"><tr><th class="aud-left">N° HU</th><th class="aud-left">Subca</th><th>CPT</th><th>MLF</th><th>Piezas</th><th class="aud-left">Estado</th><th class="aud-left">Armó</th><th class="aud-left">Posición</th><th>Creada</th><th>Cerrada</th></tr>' +
+    (L.length ? L.slice(0, MAX).map(x => '<tr class="' + (x.rev ? 'mlf-rev' : '') + '"><td class="aud-left mono">' + esc(x.h) + '</td><td class="aud-left">' + esc(x.z || '—') + '</td><td>' + (x.cpt == null ? '—' : String(x.cpt).padStart(2, '0') + ':00') + '</td><td>' + bar(x) + '</td><td class="aud-strong">' + N(x.n) + (x.rev ? ' <span class="mlf-revtag">revisar</span>' : '') + '</td><td class="aud-left">' + x.est + '</td><td class="aud-left">' + esc(x.u || '—') + '</td><td class="aud-left">' + esc(x.pos || '—') + '</td><td>' + hm(x.tc) + '</td><td>' + (x.tf ? hm(x.tf) : '—') + '</td></tr>').join('') : '<tr><td colspan="10">No hay HUs para este filtro.</td></tr>') +
+    '</table>' + (L.length > MAX ? '<p class="muted">Se muestran ' + MAX + ' de ' + N(L.length) + '; el CSV trae todas.</p>' : '') + '</div>' +
+    '<div class="aud-wrap aud-users"><table class="aud-table"><tr><th class="aud-left">Subca (de la lista)</th><th>CPT</th><th>HU</th><th>A revisar</th><th>MLF prom.</th></tr>' +
+    (SA.length ? SA.slice(0, 25).map(g => { const m = g.pc ? g.pp / g.pc : null; return '<tr><td class="aud-left">' + esc(g.z) + '</td><td>' + (g.cpt == null ? '—' : String(g.cpt).padStart(2, '0') + ':00') + '</td><td>' + N(g.hu) + '</td><td>' + (g.rev ? '<b>' + N(g.rev) + '</b>' : '') + '</td><td>' + (m == null ? '—' : '<span class="mlf-p s-' + semMlf(m) + '"><b>' + Math.round(m) + ' %</b></span>') + '</td></tr>'; }).join('') : '<tr><td colspan="5">—</td></tr>') + '</table></div>' +
+    '<p class="lv-oc-foot" data-snap-hide>MLF = % de ocupación de cada HU según su detalle en el TMS. Rojo menos de 40 %, naranja 40 a 69 %, amarillo 70 a 99 %, verde 100 % o más. «Revisar» = HU bajo 100 % con menos de ' + MLF_REV + ' piezas. Abiertas: ' + N(live.tms.totOpen || 0) + ' en el TMS; cerradas: las del día operativo (el TMS da hasta 4.000).' + (faltan > 0 ? ' Leyendo ocupación: faltan ' + N(faltan) + ' HU.' : '') + (adj().excludeAir ? ' Sin MELI Air.' : '') + '</p></section>';
+}
+function mlfCsv() {
+  const rows = tmsHuRows().map(x => ({ hu: x.h, subca: x.z, cpt: x.cpt == null ? '' : String(x.cpt).padStart(2, '0') + ':00', mlf: x.p == null ? '' : Math.round(x.p * 10) / 10, piezas: x.n, estado: x.est, armo: x.u, posicion: x.pos, creada: fechaHora(x.tc), cerrada: x.tf ? fechaHora(x.tf) : '', ultimo_movimiento: fechaHora(x.ut) }));
+  csv(rows, 'hus_mlf_' + opDay());
+}
+
+// ---------- Back office: medidas y peso por shipment ----------
+function dimsCache() { return lsGet(LS.dims, {}) || {}; }
+async function traerMedidas(ids, onp) {
+  const cache = dimsCache(), faltan = [...new Set(ids.map(String))].filter(id => /^\d{6,15}$/.test(id) && !cache[id]);
+  for (let i = 0; i < faltan.length; i += 100) {
+    const lote = faltan.slice(i, i + 100);
+    const r = await api().boDims(lote);
+    if (!r.ok) throw new Error(r.needsLogin ? 'Falta iniciar sesión en el back office: tocá «Conectar back office».' : r.error);
+    for (const [id, d] of Object.entries(r.data)) if (d && !d.err) cache[id] = [d.l, d.w, d.h, d.g];
+    if (onp) onp(Math.min(faltan.length, i + 100), faltan.length);
+  }
+  const keys = Object.keys(cache), out = {}; for (const k of keys.slice(-6000)) out[k] = cache[k];
+  lsSet(LS.dims, out);
+  return out;
+}
+const dimCols = (id, cache) => { const d = cache[String(id)]; return d ? { largo_cm: d[0], ancho_cm: d[1], alto_cm: d[2], peso_kg: Math.round(d[3]) / 1000 } : { largo_cm: '', ancho_cm: '', alto_cm: '', peso_kg: '' }; };
+function medidasModal(prefill) {
+  modal('<h3>Medidas y peso · back office de envíos</h3><p class="muted">Pegá shipments (uno por renglón o separados por coma). Se consultan de a 4 y quedan guardados en esta PC.</p>' +
+    '<textarea id="lvDimIds" rows="6" style="width:100%">' + esc(prefill || '') + '</textarea><p><button class="primary" id="lvDimGo">Consultar medidas</button> <button class="secondary" id="lvDimBo">Conectar back office</button> <span id="lvDimMsg" class="muted"></span></p><div id="lvDimOut"></div>');
+  $('lvDimBo').onclick = () => api().connectBo();
+  $('lvDimGo').onclick = async () => {
+    const ids = [...new Set(($('lvDimIds').value.match(/\d{6,15}/g) || []))].slice(0, 2000);
+    if (!ids.length) { $('lvDimMsg').textContent = 'No encontré números de shipment.'; return; }
+    try {
+      const cache = await traerMedidas(ids, (a, b) => { $('lvDimMsg').textContent = 'Consultando ' + a + ' de ' + b + '…'; });
+      const rows = ids.map(id => ({ shipment: id, ...dimCols(id, cache) }));
+      $('lvDimMsg').textContent = rows.filter(r => r.largo_cm !== '').length + ' de ' + rows.length + ' con medidas';
+      $('lvDimOut').innerHTML = '<button class="smallbtn ghost" id="lvDimCsv">Exportar CSV</button>' + shipTable(rows);
+      $('lvDimCsv').onclick = () => csv(rows, 'medidas_backoffice');
+    } catch (e) { $('lvDimMsg').textContent = e.message; }
+  };
 }
 
 // ---------- consulta ----------
@@ -353,6 +512,7 @@ async function refresh() {
   } else { live.edError = ed.error; live.edNeedsLogin = !!ed.needsLogin; }
   live.lastRun = new Date(); live.busy = false;
   paint();
+  refreshTms();
 }
 function schedule() {
   clearInterval(live.timer);
@@ -371,6 +531,7 @@ function paintStatus() {
   const el = $('lvStatus'); if (!el) return;
   el.innerHTML = statusChip('FOS', !!live.fos && !live.fosError, live.fosNeedsLogin, live.fosError, live.fos?.fetchedAt) +
     statusChip('EasyDocking', !!live.ed && !live.edError, live.edNeedsLogin, live.edError, live.ed?.fetchedAt) +
+    (api()?.tmsHus ? statusChip('TMS', tmsFresh() && !live.tmsError, live.tmsNeedsLogin, live.tmsError, live.tms?.at) : '') +
     (gsAvailable() ? gsStatus(esc) : '') +
     (live.busy ? '<span class="lv-chip">Actualizando…</span>' : live.lastRun ? '<span class="muted">Última consulta ' + live.lastRun.toLocaleTimeString('es-AR', { hourCycle: 'h23' }) + '</span>' : '');
 }
@@ -492,6 +653,7 @@ function huRowsFos() {
 }
 // Conectados por CPT (CSV TMS de Soldati, mismas funciones que Control HU; CPT = número del maestro de SubCA)
 function usersByCpt() {
+  const tl = tmsUsers(); if (tl) return tl;
   const t = state.sites[SITE]?.tms; if (!t?.hu) return null;
   const sp = huSeparateAir(t), rows = huCptRows(SITE, sp.normal);
   return {
@@ -525,7 +687,7 @@ function paintHuControl() {
     '<div class="hu-scroll hu-cpt-full"><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>% Share</th><th>Users activos</th></tr>' +
     v.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td><td>' + pill(x) + '</td><td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td><td>' + ub(v.users(x.cpt)) + '</td></tr>').join('') +
     '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td><td>' + P2(v.av(t)) + '</td><td>100,00%</td><td>' + ub(v.totalUsers) + '</td></tr></table></div>' +
-    '<p class="lv-oc-foot">Piezas: FOS en vivo (día de CPT ' + esc(v.day) + '). Users activos: ' + (v.u ? 'CSV TMS cargado, actividad hasta ' + new Date(v.u.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) + ' · total ' + (v.mode === 'byCpt' ? 'con duplicados (por CPT)' : 'sin duplicados') : 'cargá el TMS de Soldati para verlos') + '. Colores según «Verde desde» (' + pf.format(v.obj) + '%).</p>' +
+    '<p class="lv-oc-foot">Piezas: FOS en vivo (día de CPT ' + esc(v.day) + '). Users activos: ' + (v.u ? (v.u.tms ? 'TMS en vivo (último movimiento de cada HU en los últimos ' + v.u.mins + ' min), actividad hasta ' : 'CSV TMS cargado, actividad hasta ') + new Date(v.u.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) + ' · total ' + (v.mode === 'byCpt' ? 'con duplicados (por CPT)' : 'sin duplicados') : 'cargá el TMS de Soldati para verlos') + '. Colores según «Verde desde» (' + pf.format(v.obj) + '%).</p>' +
     '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button><span id="lvCopyHuMsg" class="muted"></span></div></section>';
 }
 // Imagen del Control HU (mismo contenido que el panel), pensada para leerse en WhatsApp:
@@ -607,6 +769,8 @@ function hucfg() {
 }
 const saveHucfg = patch => lsSet(LS.hucfg, { ...(lsGet(LS.hucfg, {}) || {}), ...patch });
 function conectadosCsv() {
+  const tl = tmsUsers();
+  if (tl) return { unique: tl.uniq + (adj().excludeAir ? 0 : tl.air), byCpt: tl.dup + (adj().excludeAir ? 0 : tl.air), at: tl.at, tms: true };
   const t = state.sites[SITE]?.tms; if (!t?.hu) return null;
   const tt = adj().excludeAir ? huSeparateAir(t).normal : t;
   const users = huActiveUsers(SITE, tt);
@@ -627,7 +791,7 @@ function planHu() {
 }
 function paintConectados() {
   const p = planHu(), c = p.c, opt = (v, l, sel) => '<option value="' + v + '"' + (sel ? ' selected' : '') + '>' + l + '</option>';
-  const src = c.manual > 0 ? 'cargados a mano' : p.cs ? 'del CSV TMS (' + (c.mode === 'byCpt' ? 'con duplicados por CPT' : 'sin duplicados') + ')' + (p.cs.at ? ' · actividad hasta ' + new Date(p.cs.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) : '') : 'sin dato: cargá el TMS de Soldati o escribí la cantidad';
+  const src = c.manual > 0 ? 'cargados a mano' : p.cs ? (p.cs.tms ? 'del TMS en vivo (' : 'del CSV TMS (') + (c.mode === 'byCpt' ? 'con duplicados por CPT' : 'sin duplicados') + ')' + (p.cs.at ? ' · actividad hasta ' + new Date(p.cs.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) : '') : 'sin dato: cargá el TMS de Soldati o escribí la cantidad';
   const row = (a, b, cls) => '<tr><td>' + a + '</td><td' + (cls ? ' class="' + cls + '"' : '') + '>' + b + '</td></tr>';
   return '<section class="hu-dashboard lv-hudash lv-con"><h3>Conectados necesarios para el objetivo</h3>' +
     '<div class="lv-con-form">' +
@@ -792,6 +956,7 @@ function paint() {
   host.innerHTML =
     '<div class="lv-top">' + paintSpeed() + paintHuControl() + '</div>' +
     paintConectados() +
+    paintMlf() +
     paintAudit() +
     (fosSummary() ? '<p class="muted lv-note">Días de CPT sumados en el bipeado: ' + esc(fosSummary().dias.join(' · ')) + '</p>' : '') +
     '<article class="card"><h2>Descargas en vivo · EasyDocking</h2>' + paintDescargas() + '</article>' +
@@ -817,6 +982,11 @@ function paint() {
   const au = $('lvAudUser'); if (au) au.onchange = () => { live.audUserDay = au.value; setTimeout(paint, 0); };
   const ca = $('lvCopyAud'); if (ca) ca.onclick = () => copyElementImage($('lvAud'), $('lvCopyAudMsg'), 'auditoria_plo');
   const ar = $('lvAudRefresh'); if (ar) ar.onclick = () => gsRefresh();
+  const mv = $('lvMlfVer'); if (mv) mv.onchange = () => { live.mlfVer = mv.value; setTimeout(paint, 0); };
+  const me = $('lvMlfEst'); if (me) me.onchange = () => { live.mlfEst = me.value; setTimeout(paint, 0); };
+  const mq = $('lvMlfQ'); if (mq) mq.onchange = () => { live.mlfQ = mq.value; setTimeout(paint, 0); };
+  const mc = $('lvCopyMlf'); if (mc) mc.onclick = () => copyElementImage($('lvMlf'), $('lvCopyMlfMsg'), 'hus_mlf');
+  const mx = $('lvMlfCsv'); if (mx) mx.onclick = mlfCsv;
 }
 
 // ---------- entrada ----------
@@ -832,7 +1002,7 @@ export function liveView() {
   host.innerHTML =
     '<article class="card lv-head"><div class="lv-title"><h2>Soldati · Monitor en vivo</h2><div id="lvStatus" class="lv-status"></div></div>' +
     '<div class="lv-controls">' +
-    '<button class="primary" id="lvFos">Conectar FOS</button><button class="primary" id="lvEd">Conectar EasyDocking</button>' + (gsAvailable() ? '<button class="primary" id="lvGoogle" title="Para leer el proyectado (Volúmenes), el plan de vehículos y las auditorías">Conectar Google</button>' : '') + '<button class="secondary" id="lvNow">Actualizar ahora</button>' +
+    '<button class="primary" id="lvFos">Conectar FOS</button><button class="primary" id="lvEd">Conectar EasyDocking</button>' + (api()?.connectTms ? '<button class="primary" id="lvTms" title="HUs abiertas y cerradas, quién las arma y su ocupación MLF">Conectar TMS</button>' : '') + (api()?.connectBo ? '<button class="secondary" id="lvBo" title="Medidas y peso de cada shipment">Medidas (back office)</button>' : '') + (gsAvailable() ? '<button class="primary" id="lvGoogle" title="Para leer el proyectado (Volúmenes), el plan de vehículos y las auditorías">Conectar Google</button>' : '') + '<button class="secondary" id="lvNow">Actualizar ahora</button>' +
     '<label>Actualizar cada <select id="lvIv">' + [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']].map(([v, l]) => '<option value="' + v + '"' + (v === iv ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     '<label>Proyectado <input id="lvFc" type="number" min="0" step="1000" value="' + (projInfo().manual ? projection() : '') + '" placeholder="' + (projection() || 'paquetes') + '"><span id="lvFcSrc" class="lv-src"></span></label>' +
     '<label>Fin del inhub <input id="lvEnd" type="time" value="' + targetTime() + '"><span class="lv-src">velocidad necesaria hasta esta hora</span></label>' +
@@ -856,6 +1026,8 @@ export function liveView() {
   $('lvFc').onchange = e => { const n = Number(e.target.value); lsSet(LS.projection, n > 0 ? { day: opDay(), v: n } : null); paint(); };
   $('lvEnd').onchange = e => { lsSet(LS.target, validHHMM(e.target.value) ? e.target.value : ''); if (!validHHMM(e.target.value)) e.target.value = targetTime(); paint(); };
   if ($('lvGoogle')) $('lvGoogle').onclick = () => gsConnect();
+  if ($('lvTms')) $('lvTms').onclick = () => api().connectTms();
+  if ($('lvBo')) $('lvBo').onclick = () => medidasModal('');
   $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); if (excFile && adj().csv?.mode === 'fuera') procesarExclusion(excFile); else { paint(); refresh(); } };
   $('lvExcMode').onchange = e => { saveAdj({ fileMode: e.target.value }); if (excFile) procesarExclusion(excFile); else paint(); };
   $('lvAir').onchange = e => { saveAdj({ excludeAir: e.target.checked }); live.expanded.clear(); paint(); };
@@ -869,8 +1041,8 @@ export function liveView() {
 export function initLive() {
   if (live.started || !api()) return;
   live.started = true;
-  api().onLoginClosed(() => setTimeout(refresh, 800));
-  api().onStatus(d => { if (d?.source === 'fos' && d.ok) setTimeout(refresh, 3000); });
+  api().onLoginClosed(d => { if (d?.source === 'tms') { live.tmsPaused = false; setTimeout(() => refreshTms(true), 800); } else if (d?.source !== 'bo' && d?.source !== 'google') setTimeout(refresh, 800); });
+  api().onStatus(d => { if (d?.source === 'fos' && d.ok) setTimeout(refresh, 3000); if (d?.source === 'tms' && d.ok) { live.tmsPaused = false; setTimeout(() => refreshTms(true), 3000); } });
   window.addEventListener('gsheets:update', () => { if ($('lvData')) paint(); });
   // al elegir el CSV de TMS en Resumen ejecutivo, se usa para excluir lo de fuera del horario
   const tin = $('tmsS'); if (tin) tin.addEventListener('change', () => setTimeout(paint, 50));

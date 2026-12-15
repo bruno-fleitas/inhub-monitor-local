@@ -29,6 +29,19 @@ GOOGLE SHEETS (PROYECTADO, PLAN DE VEHÍCULOS Y AUDITORÍAS)
   no estuvo abierta muestran "—").
 - Se relee cada 10 minutos; "Actualizar planillas" fuerza la lectura.
 
+TMS EN VIVO (HUs, USERS ACTIVOS Y MLF)
+- "Conectar TMS": iniciá sesión; la ventana se cierra sola. Desde ahí la app trae las HUs abiertas
+  (cada minuto) y cerradas del día (cada 5 minutos), quién las armó y su ocupación MLF.
+- Users activos del Control HU y de "Conectados" salen del TMS en vivo (último movimiento en los
+  últimos 10 minutos). Si el TMS no está conectado, se usa el CSV de TMS como antes.
+- Sección "HUs en vivo · MLF": semáforo, HUs a revisar (bajo 100 % y menos de 30 piezas), filtro,
+  búsqueda, por subca, copiar imagen y exportar CSV.
+
+MEDIDAS (BACK OFFICE)
+- "Medidas (back office)": pegás shipments y trae largo, ancho, alto y peso. La primera vez tocá
+  "Conectar back office", iniciá sesión y cerrá esa ventana.
+- En la lista de shipments pendientes de una zona: "Agregar medidas (back office)".
+
 HORA DE FIN DEL INHUB
 - En la pestaña en vivo, "Fin del inhub" (por ejemplo 22:30) define la descarga x hora necesaria y
   la comparación con la velocidad real.
