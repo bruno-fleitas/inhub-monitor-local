@@ -653,7 +653,6 @@ function huRowsFos() {
 }
 // Conectados por CPT (CSV TMS de Soldati, mismas funciones que Control HU; CPT = número del maestro de SubCA)
 function usersByCpt() {
-  const tl = tmsUsers(); if (tl) return tl;
   const t = state.sites[SITE]?.tms; if (!t?.hu) return null;
   const sp = huSeparateAir(t), rows = huCptRows(SITE, sp.normal);
   return {
@@ -671,7 +670,11 @@ function huViewData() {
   const users = cpt => u ? (u.m.get(String(cpt)) ?? 0) : null;
   const totalUsers = u ? (mode === 'byCpt' ? u.dup : u.uniq) : null;
   const upd = live.fos?.fetchedAt ? new Date(live.fos.fetchedAt).toLocaleTimeString('es-AR', { hourCycle: 'h23' }) : '-';
-  return { ...h, obj, u, mode, av, users, totalUsers, upd, showAir: !adj().excludeAir };
+  // Users en vivo (TMS): columna aparte, solo en pantalla (la imagen copiada usa la del CSV)
+  const lu = api()?.tmsHus ? tmsUsers() : undefined;
+  const liveUsers = cpt => lu ? (lu.m.get(String(cpt)) ?? 0) : null;
+  const liveTotal = lu ? (mode === 'byCpt' ? lu.dup : lu.uniq) : null;
+  return { ...h, obj, u, mode, av, users, totalUsers, upd, showAir: !adj().excludeAir, lu, liveUsers, liveTotal, hasLive: lu !== undefined };
 }
 function paintHuControl() {
   const v = huViewData();
@@ -679,15 +682,18 @@ function paintHuControl() {
   const P2 = x => pf.format(x) + '%', t = v.tot, a = v.air, uN = x => x == null ? '—' : nf.format(x);
   const pill = x => '<span class="hu-pill ' + huTone(v.av(x), v.obj) + '">' + P2(v.av(x)) + '</span>';
   const ub = x => '<span class="lv-ubadge">' + uN(x) + '</span>';
+  const lh = v.hasLive ? '<th class="lv-livecol" title="Usuarios con movimiento en alguna HU del TMS en los últimos minutos">En vivo<br>(TMS)</th>' : '';
+  const lc = x => v.hasLive ? '<td class="lv-livecol"><span class="lv-ubadge lv-ulive">' + uN(x) + '</span></td>' : '';
   return '<section class="hu-dashboard lv-hudash"><div class="hu-kpi-panel"><table class="hu-summary"><tr class="hu-summary-update"><td colspan="4">Última actualización &nbsp;<span class="hu-update-time">' + v.upd + '</span></td></tr>' +
     '<tr><td>TOTAL Piezas</td><td>' + nf.format(t.etiquetado) + '</td></tr><tr><td>Piezas con HU Abierto</td><td>' + nf.format(t.abierto) + '</td></tr><tr><td>Piezas HU Cerrado</td><td>' + nf.format(t.cerrado) + '</td></tr><tr><td>Piezas Pendientes de HU</td><td>' + nf.format(t.pendiente) + '</td></tr></table>' +
     '<div class="hu-big ' + huTone(v.av(t), v.obj) + '">' + P2(v.av(t)) + '</div></div>' +
-    (v.showAir ? '<section class="hu-air-compact"><h3>Armado de HU · MELI Air</h3><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>Users activos</th></tr><tr class="hu-air-row"><td>00:00</td><td>' + nf.format(a.etiquetado) + '</td><td>' + nf.format(a.abierto) + '</td><td>' + nf.format(a.cerrado) + '</td><td>' + nf.format(a.pendiente) + '</td><td>' + pill(a) + '</td><td>' + ub(v.u ? v.u.air : null) + '</td></tr></table></section>' : '') +
+    (v.showAir ? '<section class="hu-air-compact"><h3>Armado de HU · MELI Air</h3><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>Users activos</th>' + lh + '</tr><tr class="hu-air-row"><td>00:00</td><td>' + nf.format(a.etiquetado) + '</td><td>' + nf.format(a.abierto) + '</td><td>' + nf.format(a.cerrado) + '</td><td>' + nf.format(a.pendiente) + '</td><td>' + pill(a) + '</td><td>' + ub(v.u ? v.u.air : null) + '</td>' + lc(v.lu ? v.lu.air : null) + '</tr></table></section>' : '') +
     '<div class="hu-titlebar">CONTROL - CPT / XD</div><h3>Armado de HU · General (sin MELI Air)</h3>' +
-    '<div class="hu-scroll hu-cpt-full"><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>% Share</th><th>Users activos</th></tr>' +
-    v.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td><td>' + pill(x) + '</td><td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td><td>' + ub(v.users(x.cpt)) + '</td></tr>').join('') +
-    '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td><td>' + P2(v.av(t)) + '</td><td>100,00%</td><td>' + ub(v.totalUsers) + '</td></tr></table></div>' +
-    '<p class="lv-oc-foot">Piezas: FOS en vivo (día de CPT ' + esc(v.day) + '). Users activos: ' + (v.u ? (v.u.tms ? 'TMS en vivo (último movimiento de cada HU en los últimos ' + v.u.mins + ' min), actividad hasta ' : 'CSV TMS cargado, actividad hasta ') + new Date(v.u.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) + ' · total ' + (v.mode === 'byCpt' ? 'con duplicados (por CPT)' : 'sin duplicados') : 'cargá el TMS de Soldati para verlos') + '. Colores según «Verde desde» (' + pf.format(v.obj) + '%).</p>' +
+    '<div class="hu-scroll hu-cpt-full"><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>% Share</th><th>Users activos</th>' + lh + '</tr>' +
+    v.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td><td>' + pill(x) + '</td><td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td><td>' + ub(v.users(x.cpt)) + '</td>' + lc(v.liveUsers(x.cpt)) + '</tr>').join('') +
+    '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td><td>' + P2(v.av(t)) + '</td><td>100,00%</td><td>' + ub(v.totalUsers) + '</td>' + lc(v.liveTotal) + '</tr></table></div>' +
+    (v.hasLive ? '<p class="lv-oc-foot">Users en vivo (TMS): usuarios con movimiento en alguna HU en los últimos ' + (v.lu ? v.lu.mins : 10) + ' min' + (v.lu ? '' : ' · tocá «Conectar TMS»') + '. Es solo para ver en pantalla: la imagen copiada lleva la columna del CSV.</p>' : '') +
+    '<p class="lv-oc-foot">Piezas: FOS en vivo (día de CPT ' + esc(v.day) + '). Users activos: ' + (v.u ? 'CSV TMS cargado, actividad hasta ' + new Date(v.u.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) + ' · total ' + (v.mode === 'byCpt' ? 'con duplicados (por CPT)' : 'sin duplicados') : 'cargá el TMS de Soldati para verlos') + '. Colores según «Verde desde» (' + pf.format(v.obj) + '%).</p>' +
     '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button><span id="lvCopyHuMsg" class="muted"></span></div></section>';
 }
 // Imagen del Control HU (mismo contenido que el panel), pensada para leerse en WhatsApp:
@@ -769,7 +775,7 @@ function hucfg() {
 }
 const saveHucfg = patch => lsSet(LS.hucfg, { ...(lsGet(LS.hucfg, {}) || {}), ...patch });
 function conectadosCsv() {
-  const tl = tmsUsers();
+  const tl = state.sites[SITE]?.tms?.hu ? null : tmsUsers(); // primero el CSV; si no hay CSV, el TMS en vivo
   if (tl) return { unique: tl.uniq + (adj().excludeAir ? 0 : tl.air), byCpt: tl.dup + (adj().excludeAir ? 0 : tl.air), at: tl.at, tms: true };
   const t = state.sites[SITE]?.tms; if (!t?.hu) return null;
   const tt = adj().excludeAir ? huSeparateAir(t).normal : t;

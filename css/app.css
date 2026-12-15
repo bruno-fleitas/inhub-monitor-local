@@ -1004,3 +1004,6 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .mlf-revtag{display:inline-block;margin-left:4px;font-size:10px;font-weight:800;color:#c2410c;background:#ffedd5;border-radius:6px;padding:1px 5px}
 .aud-table td.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
 @media(max-width:900px){.mlf-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lv-hudash .hu-table th.lv-livecol{background:#123524;color:#86efac}
+.lv-hudash .hu-table td.lv-livecol{border-left:2px dashed #2f6b4a}
+.lv-ulive{background:#14532d!important;color:#86efac!important}

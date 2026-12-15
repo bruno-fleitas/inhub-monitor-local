@@ -32,8 +32,9 @@ GOOGLE SHEETS (PROYECTADO, PLAN DE VEHÍCULOS Y AUDITORÍAS)
 TMS EN VIVO (HUs, USERS ACTIVOS Y MLF)
 - "Conectar TMS": iniciá sesión; la ventana se cierra sola. Desde ahí la app trae las HUs abiertas
   (cada minuto) y cerradas del día (cada 5 minutos), quién las armó y su ocupación MLF.
-- Users activos del Control HU y de "Conectados" salen del TMS en vivo (último movimiento en los
-  últimos 10 minutos). Si el TMS no está conectado, se usa el CSV de TMS como antes.
+- En el Control HU, "Users activos" sigue saliendo del CSV de TMS. Al lado está "En vivo (TMS)"
+  (último movimiento en los últimos 10 minutos), solo en pantalla: la imagen copiada no la lleva.
+- "Conectados" usa el CSV de TMS; si no hay CSV cargado, usa el TMS en vivo.
 - Sección "HUs en vivo · MLF": semáforo, HUs a revisar (bajo 100 % y menos de 30 piezas), filtro,
   búsqueda, por subca, copiar imagen y exportar CSV.
 
