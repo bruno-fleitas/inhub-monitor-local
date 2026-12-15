@@ -15,6 +15,13 @@ const ED_LOGIN_URL = ED_ORIGIN + '/meliciudad/root/';
 const ED_PARTITION = 'persist:easydocking-inhub';
 const TIMEOUT_MS = 30000;
 const SITES = { soldati: { facility: 'ARXCF1' } };
+// Planillas de Google (solo lectura, con la sesión de Google de cada usuario)
+const G_ORIGIN = 'https://docs.google.com';
+const G_PARTITION = 'persist:google-inhub';
+const G_SHEETS = {
+  plan: '1IAK03rbhWPue9XNlfoFFgeM_43lX7KYb0dgAeSUiX9M',   // Volumen de colecta estimado OCASA (Volúmenes, curba de arribos)
+  audit: '1tglNaZl4KsMSibIe72ziz3LmQ_3KXFtoSMb17CK-354'   // Auditorías de HU (Acumulado)
+};
 
 // Puertos fijos para que el navegador interno conserve lo guardado (proyectados, planes) entre aperturas.
 const PORTS = Array.from({ length: 11 }, (_, i) => 17845 + i);
@@ -32,6 +39,8 @@ let fosLogin = null;
 let edLogin = null;
 let fosWorker = null;
 let edWorker = null;
+let gLogin = null;
+let gWorker = null;
 let csrfToken = '';
 
 const pad = n => String(n).padStart(2, '0');
@@ -220,6 +229,63 @@ function openEdLogin() {
   w.loadURL(ED_LOGIN_URL).catch(e => send('live:status', { source: 'ed', ok: false, message: 'No se pudo abrir EasyDocking: ' + e.message }));
 }
 
+// ---------- Google Sheets ----------
+// Se lee con la consulta "gviz" de Google en formato CSV, desde una página de docs.google.com
+// abierta en segundo plano (misma sesión que la ventana de inicio de sesión). No se publica nada.
+function attachGoogleSession() {
+  const s = session.fromPartition(G_PARTITION);
+  // Google no deja iniciar sesión desde navegadores "embebidos": se presenta como Chrome común.
+  s.setUserAgent(s.getUserAgent().replace(/\s?(Electron|monitor-inhub-desktop|Monitor ?Inhub)\/\S+/gi, ''));
+}
+async function gPage() {
+  if (!gWorker || gWorker.isDestroyed()) { gWorker = hiddenWindow(G_PARTITION); gWorker.on('closed', () => { gWorker = null; }); }
+  if (!gWorker.webContents.getURL().startsWith(G_ORIGIN)) await withTimeout(gWorker.loadURL(G_ORIGIN + '/robots.txt'), TIMEOUT_MS, 'Google tardó demasiado en responder.');
+  return gWorker.webContents;
+}
+async function googleCsv(key, params) {
+  const id = G_SHEETS[key]; if (!id) throw new Error('Planilla no permitida');
+  const q = new URLSearchParams({ tqx: 'out:csv', headers: '1' });
+  if (params?.sheet) q.set('sheet', String(params.sheet));
+  if (params?.gid) q.set('gid', String(params.gid));
+  if (params?.tq) q.set('tq', String(params.tq));
+  const url = G_ORIGIN + '/spreadsheets/d/' + id + '/gviz/tq?' + q;
+  const wc = await gPage();
+  const r = await wc.executeJavaScript(`(async () => {
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), 60000);
+    try {
+      const res = await fetch(${JSON.stringify(url)}, { credentials: 'include', cache: 'no-store', signal: c.signal });
+      return { status: res.status, ct: res.headers.get('content-type') || '', url: res.url, text: await res.text() };
+    } catch (e) { return { error: e.name === 'AbortError' ? 'tiempo de espera agotado' : e.message }; }
+    finally { clearTimeout(t); }
+  })()`, true);
+  // sin sesión Google redirige al inicio de sesión (otro dominio): el fetch falla o vuelve HTML
+  if (r.error) throw new Error(/fetch|network|cors/i.test(r.error) ? 'SIN_SESION_GOOGLE' : 'Google: ' + r.error);
+  if (r.status === 401 || r.status === 403 || !String(r.url || '').startsWith(G_ORIGIN) || /text\/html/i.test(r.ct)) {
+    if (r.status === 400 || /google-visualization|Invalid query/i.test(r.text || '')) throw new Error('La planilla rechazó la consulta (¿cambió el nombre de una hoja o columna?)');
+    throw new Error('SIN_SESION_GOOGLE');
+  }
+  if (r.status < 200 || r.status >= 300) throw new Error('Google respondió HTTP ' + r.status);
+  return r.text;
+}
+function openGoogleLogin() {
+  if (gLogin && !gLogin.isDestroyed()) { gLogin.focus(); return; }
+  gLogin = new BrowserWindow({ width: 1000, height: 780, title: 'Iniciar sesión en Google (se cierra sola al terminar)', webPreferences: { partition: G_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  const w = gLogin;
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const target = G_ORIGIN + '/spreadsheets/d/' + G_SHEETS.plan;
+  const check = () => {
+    if (w.isDestroyed()) return;
+    if (w.webContents.getURL().startsWith(target)) {
+      send('live:status', { source: 'google', ok: true, message: 'Sesión Google iniciada' });
+      setTimeout(() => { if (!w.isDestroyed()) w.close(); }, 2000);
+    }
+  };
+  w.webContents.on('did-navigate', check); w.webContents.on('did-finish-load', check);
+  w.on('closed', () => { if (gLogin === w) gLogin = null; if (gWorker && !gWorker.isDestroyed()) gWorker.close(); send('live:login-closed', { source: 'google' }); });
+  w.loadURL('https://accounts.google.com/ServiceLogin?' + new URLSearchParams({ continue: target + '/edit' }))
+    .catch(e => send('live:status', { source: 'google', ok: false, message: 'No se pudo abrir Google: ' + e.message }));
+}
+
 // ---------- IPC ----------
 const wrap = fn => async (_e, ...args) => {
   try { return { ok: true, data: await fn(...args) }; }
@@ -241,6 +307,8 @@ ipcMain.handle('live:fos-get', wrap(url => {
   return fosGet(url);
 }));
 ipcMain.handle('live:app-version', () => app.getVersion());
+ipcMain.handle('live:connect-google', () => { openGoogleLogin(); return { ok: true }; });
+ipcMain.handle('live:google-csv', wrap((key, params) => googleCsv(key, params)));
 
 // ---------- ventana principal ----------
 function createMainWindow() {
@@ -258,7 +326,7 @@ function createMainWindow() {
   mainWindow.loadURL(baseUrl + 'index.html');
   mainWindow.on('closed', () => {
     mainWindow = null;
-    [fosWorker, edWorker].forEach(w => { if (w && !w.isDestroyed()) w.close(); });
+    [fosWorker, edWorker, gWorker].forEach(w => { if (w && !w.isDestroyed()) w.close(); });
   });
 }
 
@@ -270,6 +338,7 @@ else {
     try { baseUrl = await startServer(); }
     catch (e) { const { dialog } = require('electron'); dialog.showErrorBox('Monitor Inhub', e.message); app.quit(); return; }
     attachFosSession();
+    attachGoogleSession();
     createMainWindow();
   });
   app.on('window-all-closed', () => app.quit());

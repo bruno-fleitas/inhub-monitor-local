@@ -133,6 +133,13 @@ Fuentes en vivo (con la sesión de cada usuario; no se guardan contraseñas):
 | Día operativo | hora de inicio del inhub (default 09:00) | entre 00:00 y la hora de inicio se sigue consultando el día anterior (FOS y EasyDocking) |
 | Ajuste post CPT / post 00 hs | manual / `workers/exclusion.worker.js` | bipeados − (cantidad manual + shipments del CSV/Excel del TMS ingresados antes de la hora de inicio o después de las 00:00 del día operativo, o todos los de una lista); también se descuentan por zona y estado del Control HU |
 | Velocidad real | lecturas de bipeados guardadas | (último − hace ~1 h) / horas; requiere ≥ 15 min de lecturas |
-| Descarga necesaria por hora | proyectado − bipeados | ÷ horas hasta la hora objetivo de Operación (Soldati) |
+| Descarga necesaria por hora | proyectado − bipeados | ÷ horas hasta la hora de **Fin del inhub** de la pestaña en vivo (si no se cambió, la de Operación; 22:00 por defecto) |
+| Proyectado | Google Sheets «Volumen de colecta estimado OCASA», hoja **Volúmenes** | última fecha operativa; si se repite, el último renglón (la corrección). Ciudad → Soldati, Echeverría → Echeverría. Completa *Proyectado 09:00* del Resumen y el de la pestaña en vivo; lo escrito a mano se respeta |
+| Plan vs Real · Vehículos | misma planilla, hojas **curba de arribos** / **curba de arribos Echeverria** | plan por hora (Camioneta, Chasis, Semi) de la fecha elegida; automática = fecha de análisis si está en la planilla, si no la última. Si se edita o pega un plan pasa a manual |
+| Auditoría PLO | Google Sheets de auditorías, hoja **Acumulado** | Site = CIU y auditor (columna «-») sin «eev»/«echeverria». Q HU = HU distintas; Q shipments bipeado = renglones con *Shipment Bipeado*; faltante/sobrante/cruzado/sin manifestar por *Estado*; % desvío = (falt + sobr + cruz + sin manif) ÷ bipeados; % auditado = bipeados ÷ inhub FOS neto del día (guardado por la app); usuarios desde *Usuarios armado* |
+
+Google Sheets se lee en solo lectura con la sesión de Google de cada usuario (botón **Conectar Google**), con la consulta `gviz` en CSV; la auditoría ya viene agrupada por Google (no se bajan los ~120.000 renglones). Lo último leído queda guardado en la PC y se relee cada 10 minutos.
+
+Otras funciones de la app y de la web: botón **📋 Copiar imagen** en los gráficos y tablas de todas las pestañas (`js/ui/snapshot.js`, copia el bloque tal cual se ve) y menú lateral desplegable (☰), que recuerda si quedó oculto.
 
 Las demás pestañas no cambian: siguen funcionando con los CSV cargados a mano. En la versión web la pestaña en vivo no aparece.

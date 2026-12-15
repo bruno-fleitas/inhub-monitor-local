@@ -20,10 +20,12 @@ import { jornales, runJ, setRenderAll as setJorRenderAll } from './views/jornale
 import { mail, bindMailCopy } from './views/mail.js';
 import { reportPreview, doPpt, exportCsv } from './views/report.js';
 import { dockDashboard } from './views/docks.js?v=20261117-docks-detail-2';
-import { planVsReal } from './views/planVsReal.js?v=20261117-plan-paste-1';
+import { planVsReal } from './views/planVsReal.js?v=20261215-plan-sheets-1';
 import { huGoalView } from './views/huGoal.js';
 import { masterUI } from './views/config.js';
-import { liveView, initLive } from './views/live.js?v=live-1';
+import { liveView, initLive } from './views/live.js?v=live-2';
+import { initGoogleSheets, volumes as gsVolumes } from './core/gsheets.js';
+import { initSnapshots } from './ui/snapshot.js';
 import { monitorEvento } from './views/monitor.js?v=20261209-event-bigger-sb-1';
 
 // ── UI ──
@@ -140,5 +142,22 @@ function showApp(user) {
   $('logoutBtn').style.display = '';
   $('logoutBtn').onclick = logout;
   applyRoleFilter();
-  initMasters().then(() => { masterUI(); renderAll(); initLive(); });
+  initMasters().then(() => { masterUI(); applyVolumes(); renderAll(); initLive(); initGoogleSheets(); initSnapshots(); });
 }
+
+// Proyectado automático: último renglón de la hoja «Volúmenes» (Ciudad → Soldati, Echeverría → Echeverría).
+// Solo completa el campo si está vacío o sigue con el último valor automático (lo escrito a mano se respeta).
+function applyVolumes() {
+  const v = gsVolumes(); if (!v) return false;
+  let changed = false;
+  for (const [suf, n] of [['S', v.soldati], ['E', v.echeverria]]) {
+    const el = $('fc' + suf); if (!el || !(n > 0)) continue;
+    if (!el.value || el.value === el.dataset.auto) {
+      if (el.value !== String(n)) changed = true;
+      el.value = String(n); el.dataset.auto = String(n);
+      el.title = 'Automático: hoja Volúmenes del ' + v.date.split('-').reverse().join('/') + (v.estado ? ' (' + v.estado + ')' : '') + '. Si lo cambiás, queda tu valor.';
+    }
+  }
+  return changed;
+}
+window.addEventListener('gsheets:update', () => { if (applyVolumes()) renderAll(); else planVsReal(); });

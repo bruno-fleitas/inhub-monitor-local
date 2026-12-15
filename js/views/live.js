@@ -20,6 +20,8 @@ import { onceWorker } from '../core/workers.js';
 import { huConfig } from '../core/config.js';
 import { huTone, huActiveUsers, huCptRows, huSeparateAir } from '../domain/tms.js';
 import { fmtDuration } from '../core/time.js';
+import { volumes, audit, AUDIT_ESTADOS, dmy, statusHtml as gsStatus, connect as gsConnect, refresh as gsRefresh, available as gsAvailable } from '../core/gsheets.js';
+import { copyElementImage, copyCanvasImage } from '../ui/snapshot.js';
 
 const SITE = 'soldati';
 const FACILITY = 'ARXCF1';
@@ -30,7 +32,9 @@ const LS = {
   interval: 'live_interval_' + SITE,
   samples: 'live_samples_' + SITE,
   adjust: 'live_adjust_' + SITE,
-  hucfg: 'live_hucfg_' + SITE
+  hucfg: 'live_hucfg_' + SITE,
+  target: 'live_target_' + SITE,     // hora de fin del inhub (velocidad necesaria)
+  hist: 'live_inhub_hist_' + SITE    // inhub neto por día operativo (para % auditado)
 };
 const EXC_URL = './workers/exclusion.worker.js?v=live-2';
 
@@ -39,7 +43,8 @@ const live = {
   started: false, timer: null, busy: false,
   fos: null, fosError: '', fosNeedsLogin: false,
   ed: null, edError: '', edNeedsLogin: false,
-  lastRun: null, expanded: new Set(), groupBy: 'cptola', cptFilter: ''
+  lastRun: null, expanded: new Set(), groupBy: 'cptola', cptFilter: '',
+  audDays: 7, audUserDay: ''
 };
 
 // ---------- utilidades ----------
@@ -54,12 +59,20 @@ const sum = (a, f) => a.reduce((s, x) => s + (Number(f(x)) || 0), 0);
 const tone = v => v == null ? '' : v >= 95 ? 'lv-good' : v >= 80 ? 'lv-warn' : 'lv-bad';
 const aging = iso => { if (!iso) return ''; const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm'; };
 
-function projection() {
-  const saved = Number(lsGet(LS.projection, 0));
-  if (saved > 0) return saved;
-  return Number($('fcS')?.value) || 0;
+// Proyectado: el escrito a mano para el día operativo; si no, el último de la hoja «Volúmenes»
+// (Ciudad); si no, el del Resumen ejecutivo.
+function projInfo() {
+  const m = lsGet(LS.projection, null);
+  if (m && typeof m === 'object' && m.day === opDay() && Number(m.v) > 0) return { v: Number(m.v), src: 'escrito a mano', manual: true };
+  const vol = volumes();
+  if (vol?.soldati > 0) return { v: vol.soldati, src: 'hoja Volúmenes · ' + dmy(vol.date) + (vol.estado ? ' · ' + vol.estado : '') + (vol.hora ? ' ' + vol.hora : '') };
+  const fc = Number($('fcS')?.value) || 0;
+  return { v: fc, src: fc ? 'Resumen ejecutivo' : 'sin proyectado' };
 }
-function targetTime() { return state.config.speedTargetTime?.[SITE] || '22:00'; }
+function projection() { return projInfo().v; }
+// Hora de fin del inhub: la de esta pestaña; si no se cambió, la de Operación (22:00 por defecto)
+const validHHMM = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || '');
+function targetTime() { const t = lsGet(LS.target, ''); return validHHMM(t) ? t : state.config.speedTargetTime?.[SITE] || '22:00'; }
 // Horas que faltan hasta una hora del día operativo (si la hora es anterior al inicio del inhub,
 // es de la madrugada siguiente: p. ej. 05:00). Si ya pasó, da negativo (no hay más tiempo ese día).
 function hoursUntil(hhmm) {
@@ -144,6 +157,14 @@ function adjInfoText() {
   if (a.excludeAir) parts.unshift('MELI Air: ' + (s ? N(air) : '—') + ' (zonas _A)');
   return '<b>Día operativo ' + opDayLabel() + '</b> (hasta las ' + hh(a.startHour) + ' del día siguiente) · ' +
     (parts.length ? '<b>Total a excluir de los bipeados FOS: ' + N(excluded() + air) + '</b> · ' + parts.join(' · ') : 'Sin exclusiones cargadas para este día.');
+}
+
+// Inhub neto (FOS − MELI Air − exclusiones) del día operativo, para el % auditado de la Auditoría PLO
+function saveInhubHist(s) {
+  const h = lsGet(LS.hist, {}) || {}, n = bipNeto(s); if (n == null) return;
+  h[opDay()] = n;
+  const keep = Object.keys(h).sort().slice(-90); const out = {}; for (const k of keep) out[k] = h[k];
+  lsSet(LS.hist, out);
 }
 
 // ---------- velocidad real (muestras de bipeados) ----------
@@ -301,7 +322,7 @@ async function refresh() {
   const [fos, ed] = await Promise.all([api().fetchFos(SITE, day), api().fetchEasyDocking(day)]);
   if (fos.ok) {
     live.fos = fos.data; live.fosError = ''; live.fosNeedsLogin = false;
-    const s = fosSummary(); if (s) addSample(s.bipeados, s.meliAir);
+    const s = fosSummary(); if (s) { addSample(s.bipeados, s.meliAir); saveInhubHist(s); }
   } else { live.fosError = fos.error; live.fosNeedsLogin = !!fos.needsLogin; }
   if (ed.ok) {
     try {
@@ -332,6 +353,7 @@ function paintStatus() {
   const el = $('lvStatus'); if (!el) return;
   el.innerHTML = statusChip('FOS', !!live.fos && !live.fosError, live.fosNeedsLogin, live.fosError, live.fos?.fetchedAt) +
     statusChip('EasyDocking', !!live.ed && !live.edError, live.edNeedsLogin, live.edError, live.ed?.fetchedAt) +
+    (gsAvailable() ? gsStatus(esc) : '') +
     (live.busy ? '<span class="lv-chip">Actualizando…</span>' : live.lastRun ? '<span class="muted">Última consulta ' + live.lastRun.toLocaleTimeString('es-AR', { hourCycle: 'h23' }) + '</span>' : '');
 }
 
@@ -415,15 +437,8 @@ function speedCanvas() {
   return c;
 }
 async function copyCanvas(canvas, msgId, fileName) {
-  const msg = $(msgId);
-  try {
-    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-    if (msg) msg.textContent = 'Imagen copiada ✔ (pegala con Ctrl+V)';
-  } catch (e) {
-    const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = fileName + '_' + new Date().toTimeString().slice(0, 5).replace(':', '') + '.png'; a.click();
-    if (msg) msg.textContent = 'No se pudo copiar; se descargó la imagen.';
-  }
+  const msg = $(msgId), t = await copyCanvasImage(canvas, fileName);
+  if (msg) msg.textContent = t;
   setTimeout(() => { if (msg) msg.textContent = ''; }, 4000);
 }
 const copySpeedImage = () => copyCanvas(speedCanvas(), 'lvCopyMsg', 'velocidades');
@@ -495,53 +510,64 @@ function paintHuControl() {
     '<p class="lv-oc-foot">Piezas: FOS en vivo (día de CPT ' + esc(v.day) + '). Users activos: ' + (v.u ? 'CSV TMS cargado, actividad hasta ' + new Date(v.u.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) + ' · total ' + (v.mode === 'byCpt' ? 'con duplicados (por CPT)' : 'sin duplicados') : 'cargá el TMS de Soldati para verlos') + '. Colores según «Verde desde» (' + pf.format(v.obj) + '%).</p>' +
     '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button><span id="lvCopyHuMsg" class="muted"></span></div></section>';
 }
-// Imagen del Control HU (mismo contenido que el panel)
+// Imagen del Control HU (mismo contenido que el panel), pensada para leerse en WhatsApp:
+// letras grandes y los totales resaltados en amarillo.
 function huCanvas() {
   const v = huViewData(); if (!v) return null;
-  const sc = 2, W = 1000, M = 20, rh = 34, t = v.t ?? v.tot, a = v.air, P2 = x => pf.format(x) + '%', uN = x => x == null ? '—' : nf.format(x);
-  const rows = v.rows.length + 2, H = 60 + 4 * 38 + 16 + (v.showAir ? 3 * rh + 30 : 0) + 50 + rows * rh + 20;
+  const sc = 2, W = 1100, M = 20, rh = 44, sh = 50, t = v.tot, a = v.air, P2 = x => pf.format(x) + '%', uN = x => x == null ? '—' : nf.format(x);
+  const YEL = '#facc15', SW = 720;
+  const rows = v.rows.length + 2, H = M + sh + 4 * sh + 18 + (v.showAir ? 2 * rh + 40 : 0) + 56 + 24 + rows * rh + 24;
   const c = document.createElement('canvas'); c.width = W * sc; c.height = H * sc;
   const g = c.getContext('2d'); g.scale(sc, sc); g.textBaseline = 'middle';
   const good = x => v.av(x) >= v.obj;
   g.fillStyle = '#0b1220'; g.fillRect(0, 0, W, H);
-  const txt = (s, x, y, o = {}) => { g.font = (o.bold === false ? '' : 'bold ') + (o.size || 15) + 'px Arial'; g.fillStyle = o.color || '#e5e7eb'; g.textAlign = o.align || 'center'; g.fillText(s, x, y); };
-  // encabezado
-  g.fillStyle = '#111a2e'; g.fillRect(M, M, 640, 40); g.strokeStyle = '#334155'; g.strokeRect(M, M, 640, 40);
-  txt('Última actualización', M + 250, M + 20, { size: 17 }); txt(v.upd, M + 420, M + 20, { size: 22, color: '#facc15' });
-  const sum = [['TOTAL Piezas', t.etiquetado], ['Piezas con HU Abierto', t.abierto], ['Piezas HU Cerrado', t.cerrado], ['Piezas Pendientes de HU', t.pendiente]];
-  sum.forEach(([l, n], i) => { const y = M + 40 + i * 38; g.fillStyle = '#111a2e'; g.fillRect(M, y, 640, 38); g.strokeRect(M, y, 640, 38); txt(l, M + 250, y + 19, { size: 17 }); txt(nf.format(n), M + 630, y + 19, { size: 20, align: 'right' }); });
-  const bx = M + 650, bw = W - M - bx, bh = 40 + 4 * 38;
-  g.fillStyle = good(t) ? '#123524' : '#3b1d24'; g.fillRect(bx, M, bw, bh);
-  txt(P2(v.av(t)), bx + bw / 2, M + bh / 2, { size: 44, color: good(t) ? '#4ade80' : '#f87171' });
-  let y = M + bh + 16;
+  const txt = (s, x, y, o = {}) => { g.font = (o.bold === false ? '' : 'bold ') + (o.size || 18) + 'px Arial'; g.fillStyle = o.color || '#e5e7eb'; g.textAlign = o.align || 'center'; g.fillText(s, x, y); };
+  const box = (x, y, w, h, bg, line) => { g.fillStyle = bg; g.fillRect(x, y, w, h); g.strokeStyle = line || '#334155'; g.lineWidth = 1; g.strokeRect(x, y, w, h); };
+  // encabezado y resumen
+  box(M, M, SW, sh, '#111a2e');
+  txt('Última actualización', M + 260, M + sh / 2, { size: 21 }); txt(v.upd, M + SW - 20, M + sh / 2, { size: 28, color: YEL, align: 'right' });
+  const sum = [['TOTAL Piezas', t.etiquetado, true], ['Piezas con HU Abierto', t.abierto], ['Piezas HU Cerrado', t.cerrado], ['Piezas Pendientes de HU', t.pendiente]];
+  sum.forEach(([l, n, main], i) => {
+    const y = M + sh + i * sh; box(M, y, SW, sh, main ? '#3a2f05' : '#111a2e', main ? YEL : '#334155');
+    txt(l, M + 20, y + sh / 2, { size: main ? 24 : 21, align: 'left', color: main ? YEL : '#e5e7eb' });
+    txt(nf.format(n), M + SW - 20, y + sh / 2, { size: main ? 34 : 28, align: 'right', color: YEL });
+  });
+  const bx = M + SW + 12, bw = W - M - bx, bh = 5 * sh;
+  box(bx, M, bw, bh, good(t) ? '#123524' : '#3b1d24', good(t) ? '#4ade80' : '#f87171');
+  txt('% Avance', bx + bw / 2, M + 40, { size: 20, color: '#cbd5e1' });
+  txt(P2(v.av(t)), bx + bw / 2, M + bh / 2 + 12, { size: 60, color: good(t) ? '#4ade80' : '#f87171' });
+  let y = M + bh + 18;
   // tabla genérica
   const table = (cols, data, yy) => {
     const ws = cols.map(c => c[1]), tw = ws.reduce((p, q) => p + q, 0), sx = (W - tw) / 2;
-    const row = (cells, ry, style) => {
+    const row = (cells, ry, st) => {
       let x = sx;
       cells.forEach((cell, i) => {
-        g.fillStyle = style.bg; g.fillRect(x, ry, ws[i], rh); g.strokeStyle = '#1f2a44'; g.strokeRect(x, ry, ws[i], rh);
+        box(x, ry, ws[i], rh, st.bg, st.line || '#1f2a44');
         if (cell && typeof cell === 'object') {
-          const pw = Math.min(ws[i] - 16, 100); g.fillStyle = cell.ok ? '#14532d' : '#4c1d24'; g.beginPath(); g.roundRect ? g.roundRect(x + (ws[i] - pw) / 2, ry + 6, pw, rh - 12, 10) : g.rect(x + (ws[i] - pw) / 2, ry + 6, pw, rh - 12); g.fill();
-          txt(cell.t, x + ws[i] / 2, ry + rh / 2, { size: 15, color: cell.ok ? '#4ade80' : '#f87171' });
-        } else txt(String(cell ?? ''), x + ws[i] / 2, ry + rh / 2, { size: style.size || 15, color: (style.colColor && style.colColor[i]) || style.color });
+          const pw = Math.min(ws[i] - 14, 126); g.fillStyle = cell.ok ? '#14532d' : '#4c1d24'; g.beginPath(); g.roundRect ? g.roundRect(x + (ws[i] - pw) / 2, ry + 6, pw, rh - 12, 12) : g.rect(x + (ws[i] - pw) / 2, ry + 6, pw, rh - 12); g.fill();
+          txt(cell.t, x + ws[i] / 2, ry + rh / 2, { size: 19, color: cell.ok ? '#4ade80' : '#f87171' });
+        } else txt(String(cell ?? ''), x + ws[i] / 2, ry + rh / 2, { size: st.size || 19, color: (st.colColor && st.colColor[i]) || st.color });
         x += ws[i];
       });
     };
-    row(cols.map(c => c[0]), yy, { bg: '#1e293b', color: '#cbd5e1', size: 13 }); yy += rh;
-    data.forEach((d, i) => { row(d.cells, yy, { bg: d.total ? '#0f172a' : i % 2 ? '#111a2e' : '#0f1729', color: d.total ? '#7dd3fc' : '#e5e7eb', colColor: d.total ? null : { 4: '#fbbf24' } }); yy += rh; });
+    row(cols.map(c => c[0]), yy, { bg: '#1e293b', color: '#cbd5e1', size: 16 }); yy += rh;
+    data.forEach((d, i) => {
+      row(d.cells, yy, d.total ? { bg: '#3a2f05', line: YEL, color: YEL, size: 23 } : { bg: i % 2 ? '#111a2e' : '#0f1729', color: '#f1f5f9', colColor: { 4: '#fbbf24' } });
+      yy += rh;
+    });
     return yy;
   };
   const pillOf = x => ({ t: P2(v.av(x)), ok: good(x) });
   if (v.showAir) {
-    txt('Armado de HU · MELI Air', W / 2, y + 10, { size: 16 }); y += 24;
-    y = table([['CPT', 90], ['Etiquetado', 120], ['HU-Abierto', 120], ['HU-Cerrado', 120], ['Pend. HU', 110], ['% Avance', 130], ['Users activos', 120]],
-      [{ cells: ['00:00', nf.format(a.etiquetado), nf.format(a.abierto), nf.format(a.cerrado), nf.format(a.pendiente), pillOf(a), uN(v.u ? v.u.air : null)] }], y) + 10;
+    txt('Armado de HU · MELI Air', W / 2, y + 12, { size: 19 }); y += 28;
+    y = table([['CPT', 100], ['Etiquetado', 150], ['HU-Abierto', 150], ['HU-Cerrado', 150], ['Pend. HU', 135], ['% Avance', 160], ['Users activos', 150]],
+      [{ cells: ['00:00', nf.format(a.etiquetado), nf.format(a.abierto), nf.format(a.cerrado), nf.format(a.pendiente), pillOf(a), uN(v.u ? v.u.air : null)] }], y) + 12;
   }
-  g.fillStyle = '#111a2e'; g.fillRect(M, y, W - 2 * M, 34); g.fillStyle = '#3b82f6'; g.fillRect(M, y, 5, 34);
-  txt('CONTROL - CPT / XD', W / 2, y + 17, { size: 15 }); y += 44;
-  txt('Armado de HU · General (sin MELI Air)', M, y, { size: 14, align: 'left' }); y += 14;
-  table([['CPT', 80], ['Etiquetado', 125], ['HU-Abierto', 125], ['HU-Cerrado', 125], ['Pend. HU', 115], ['% Avance', 140], ['% Share', 110], ['Users activos', 130]],
+  box(M, y, W - 2 * M, 42, '#111a2e'); g.fillStyle = '#3b82f6'; g.fillRect(M, y, 6, 42);
+  txt('CONTROL - CPT / XD', W / 2, y + 21, { size: 20 }); y += 56;
+  txt('Armado de HU · General (sin MELI Air)', M, y, { size: 17, align: 'left', color: '#cbd5e1' }); y += 18;
+  table([['CPT', 90], ['Etiquetado', 145], ['HU-Abierto', 140], ['HU-Cerrado', 140], ['Pend. HU', 125], ['% Avance', 150], ['% Share', 120], ['Users activos', 140]],
     [...v.rows.map(x => ({ cells: [String(x.cpt), nf.format(x.etiquetado), nf.format(x.abierto), nf.format(x.cerrado), nf.format(x.pendiente), pillOf(x), P2(pct(x.etiquetado, t.etiquetado)), uN(v.users(x.cpt))] })),
      { total: true, cells: ['Total', nf.format(t.etiquetado), nf.format(t.abierto), nf.format(t.cerrado), nf.format(t.pendiente), P2(v.av(t)), '100,00%', uN(v.totalUsers)] }], y);
   return c;
@@ -611,6 +637,62 @@ function paintConectados() {
     '</table></div><p class="lv-oc-foot">Conectados ' + src + '. Avance de FOS en vivo' + (adj().excludeAir ? ' sin MELI Air' : ' con MELI Air') + '. Estos valores se guardan solo para esta pestaña.</p></section>';
 }
 
+// ---------- Auditoría PLO (planilla de auditorías, hoja Acumulado) ----------
+// Solo Site = CIU y auditores que no son de Echeverría (sin «eev» ni «echeverria» en el nombre).
+// Q HU auditado = HU distintas · Q shipments bipeado = renglones con «Shipment Bipeado» completo.
+// Faltante / Sobrante / Cruzado / Sin manifestar = renglones con ese Estado (sin manifestar cuenta como desvío).
+// % desvío = (faltante + sobrante + cruzado + sin manifestar) ÷ Q shipments bipeado.
+// % auditado s/inhub = Q shipments bipeado ÷ inhub neto de FOS de ese día operativo
+// (bipeado FOS − MELI Air excluido − post CPT/exclusiones), tomado de lo que vio esta app ese día.
+const AUD_COLS = { Faltante: 'Q FALTANTE EN HU', Sobrante: 'Q SOBRANTE EN HU', Cruzado: 'Q CRUZADOS', 'Sin manifestar': 'SIN MANIFESTAR' };
+function audData() {
+  const a = audit(); if (!a?.days) return null;
+  const hist = lsGet(LS.hist, {}) || {}, today = opDay();
+  const all = Object.keys(a.days).sort().reverse();
+  const dates = live.audDays ? all.slice(0, live.audDays) : all;
+  const rows = dates.map(d => {
+    const x = a.days[d], des = AUDIT_ESTADOS.reduce((n, k) => n + (x.est[k] || 0), 0);
+    let inhub = Number(hist[d]); if (d === today) { const n = bipNeto(fosSummary()); if (n != null) inhub = n; }
+    inhub = Number.isFinite(inhub) && inhub > 0 ? inhub : null;
+    return { d, hus: x.hus, bip: x.bip, est: x.est, des, pDes: x.bip ? 100 * des / x.bip : null, inhub, pAud: inhub ? 100 * x.bip / inhub : null };
+  });
+  const T = { hus: sum(rows, r => r.hus), bip: sum(rows, r => r.bip), des: sum(rows, r => r.des), est: {} };
+  for (const k of AUDIT_ESTADOS) T.est[k] = sum(rows, r => r.est[k] || 0);
+  const withIn = rows.filter(r => r.inhub);
+  T.inhub = withIn.length ? sum(withIn, r => r.inhub) : null;
+  T.pDes = T.bip ? 100 * T.des / T.bip : null;
+  T.pAud = T.inhub ? 100 * sum(withIn, r => r.bip) / T.inhub : null;
+  const uDay = live.audUserDay === '*' ? '*' : dates.includes(live.audUserDay) ? live.audUserDay : (rows[0]?.d || '');
+  const umap = {};
+  for (const d of uDay === '*' ? dates : [uDay]) for (const [u, v] of Object.entries(a.users?.[d] || {})) { const x = umap[u] ??= { total: 0 }; for (const [k, n] of Object.entries(v)) x[k] = (x[k] || 0) + n; }
+  const users = Object.entries(umap).map(([u, v]) => ({ u, ...v })).sort((p, q) => q.total - p.total);
+  return { rows, T, users, uDay, dates, all, at: a.at };
+}
+function paintAudit() {
+  if (!gsAvailable()) return '';
+  const v = audData();
+  const head = '<h2>Auditoría PLO · Soldati</h2>';
+  if (!v) return '<section class="aud-card" id="lvAud">' + head + '<p class="muted">Sin datos de auditoría todavía. Tocá «Conectar Google» e iniciá sesión con la cuenta que tiene acceso a la planilla de auditorías.</p></section>';
+  const pill = p => p == null ? '—' : '<span class="aud-pill ' + (p <= 1 ? 'g' : p <= 3 ? 'y' : 'r') + '">' + pf.format(p) + '%</span>';
+  const cell = n => '<td>' + N(n) + '</td>';
+  const tr = (label, r, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + label + '</td>' + cell(r.hus) + cell(r.bip) + Object.keys(AUD_COLS).map(k => '<td' + ((r.est[k] || 0) > 0 && !cls ? ' class="aud-bad"' : '') + '>' + N(r.est[k] || 0) + '</td>').join('') +
+    '<td>' + (cls ? (r.pDes == null ? '—' : pf.format(r.pDes) + '%') : pill(r.pDes)) + '</td><td>' + (r.inhub == null ? '—' : N(r.inhub)) + '</td><td>' + (r.pAud == null ? '—' : pf.format(r.pAud) + '%') + '</td></tr>';
+  const opt = (val, l, sel) => '<option value="' + val + '"' + (sel ? ' selected' : '') + '>' + l + '</option>';
+  const top = v.users.slice(0, 15);
+  const when = v.at ? new Date(v.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) : '';
+  return '<section class="aud-card" id="lvAud">' + head +
+    '<p class="muted">Site CIU · sin auditores de Echeverría · planilla leída a las ' + when + '</p>' +
+    '<div class="aud-tools" data-snap-hide><label>Días <select id="lvAudDays">' + [[7, 'Últimos 7'], [14, 'Últimos 14'], [30, 'Últimos 30'], [0, 'Todos']].map(([n, l]) => opt(n, l, n === live.audDays)).join('') + '</select></label>' +
+    '<label>Usuarios del día <select id="lvAudUser">' + opt('*', 'Todos los días mostrados', v.uDay === '*') + v.dates.map(d => opt(d, dmy(d), d === v.uDay)).join('') + '</select></label>' +
+    '<button class="smallbtn primary" id="lvCopyAud">📋 Copiar imagen</button><button class="smallbtn ghost" id="lvAudRefresh">Actualizar planillas</button><span id="lvCopyAudMsg" class="muted"></span></div>' +
+    '<div class="aud-grid"><div><table class="aud-table"><tr><th>Fecha</th><th>Q HU auditado</th><th>Q shipments bipeado</th>' + Object.values(AUD_COLS).map(x => '<th>' + x + '</th>').join('') + '<th>% desvío</th><th>Inhub FOS neto</th><th>% auditado s/inhub</th></tr>' +
+    v.rows.map(r => tr(dmy(r.d), r)).join('') + tr('Total', v.T, 'aud-total') + '</table></div>' +
+    '<div><table class="aud-table"><tr><th>Usuario con desvíos · ' + (v.uDay === '*' ? 'período' : dmy(v.uDay)) + '</th><th>Desvíos</th><th>Falt.</th><th>Sobr.</th><th>Cruz.</th><th>Sin man.</th></tr>' +
+    (top.length ? top.map(u => '<tr><td class="aud-left">' + esc(u.u) + '</td><td class="aud-bad">' + N(u.total) + '</td>' + AUDIT_ESTADOS.map(k => '<td>' + (u[k] ? N(u[k]) : '') + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="6">Sin desvíos</td></tr>') +
+    (v.users.length > top.length ? '<tr><td colspan="6" class="aud-left">… y ' + (v.users.length - top.length) + ' usuarios más</td></tr>' : '') + '</table></div></div>' +
+    '<p class="lv-oc-foot">% desvío = (faltante + sobrante + cruzados + sin manifestar) ÷ shipments bipeados. Color: verde hasta 1 %, amarillo hasta 3 %, rojo más. Inhub FOS neto = bipeado FOS del día operativo menos MELI Air (si se excluye) y post CPT; se guarda cada día que esta app está abierta (los días sin dato muestran «—»).</p></section>';
+}
+
 function paintDescargas() {
   const r = live.ed;
   if (!r) return '<p class="muted">' + (live.edNeedsLogin ? 'Tocá «Conectar EasyDocking», iniciá sesión y cerrá esa ventana.' : live.edError ? esc(live.edError) : 'Esperando datos de EasyDocking…') + '</p>';
@@ -672,12 +754,16 @@ function paint() {
   paintStatus();
   const ai = $('lvAdjInfo'); if (ai) ai.innerHTML = adjInfoText();
   const mi = $('lvExcN'); if (mi && document.activeElement !== mi) mi.value = adj().manual || '';
+  const pi = projInfo(), fi = $('lvFc'), fs = $('lvFcSrc');
+  if (fi && document.activeElement !== fi) { fi.value = pi.manual ? pi.v : ''; fi.placeholder = pi.v ? nf.format(pi.v) : 'paquetes'; }
+  if (fs) fs.textContent = pi.v ? (pi.manual ? 'escrito a mano (borralo para volver al automático)' : 'automático: ' + pi.src) : 'sin proyectado: conectá Google o escribilo';
   const host = $('lvData'); if (!host) return;
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
     '<div class="lv-top">' + paintSpeed() + paintHuControl() + '</div>' +
     paintConectados() +
+    paintAudit() +
     (fosSummary() ? '<p class="muted lv-note">Días de CPT sumados en el bipeado: ' + esc(fosSummary().dias.join(' · ')) + '</p>' : '') +
     '<article class="card"><h2>Descargas en vivo · EasyDocking</h2>' + paintDescargas() + '</article>' +
     '<article class="card"><h2>Detalle por CPT, ola y zona · shipments pendientes</h2>' + paintHu() + '</article>' +
@@ -698,6 +784,10 @@ function paint() {
   bind('lvHuPct', 'targetPct', Number); bind('lvHuTime', 'targetTime', v => v); bind('lvHuProd', 'prod', Number);
   bind('lvHuMode', 'mode', v => v); bind('lvHuManual', 'manual', v => Math.max(0, Math.round(Number(v) || 0)));
   const ct = $('lvCopyTxt'); if (ct) ct.onclick = copySpeedText;
+  const ad = $('lvAudDays'); if (ad) ad.onchange = () => { live.audDays = Number(ad.value); setTimeout(paint, 0); };
+  const au = $('lvAudUser'); if (au) au.onchange = () => { live.audUserDay = au.value; setTimeout(paint, 0); };
+  const ca = $('lvCopyAud'); if (ca) ca.onclick = () => copyElementImage($('lvAud'), $('lvCopyAudMsg'), 'auditoria_plo');
+  const ar = $('lvAudRefresh'); if (ar) ar.onclick = () => gsRefresh();
 }
 
 // ---------- entrada ----------
@@ -713,10 +803,10 @@ export function liveView() {
   host.innerHTML =
     '<article class="card lv-head"><div class="lv-title"><h2>Soldati · Monitor en vivo</h2><div id="lvStatus" class="lv-status"></div></div>' +
     '<div class="lv-controls">' +
-    '<button class="primary" id="lvFos">Conectar FOS</button><button class="primary" id="lvEd">Conectar EasyDocking</button><button class="secondary" id="lvNow">Actualizar ahora</button>' +
+    '<button class="primary" id="lvFos">Conectar FOS</button><button class="primary" id="lvEd">Conectar EasyDocking</button>' + (gsAvailable() ? '<button class="primary" id="lvGoogle" title="Para leer el proyectado (Volúmenes), el plan de vehículos y las auditorías">Conectar Google</button>' : '') + '<button class="secondary" id="lvNow">Actualizar ahora</button>' +
     '<label>Actualizar cada <select id="lvIv">' + [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']].map(([v, l]) => '<option value="' + v + '"' + (v === iv ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
-    '<label>Proyectado <input id="lvFc" type="number" min="0" step="1000" value="' + (projection() || '') + '" placeholder="paquetes"></label>' +
-    '<span class="muted">Hora objetivo de descarga: ' + targetTime() + ' (se cambia en Operación)</span>' +
+    '<label>Proyectado <input id="lvFc" type="number" min="0" step="1000" value="' + (projInfo().manual ? projection() : '') + '" placeholder="' + (projection() || 'paquetes') + '"><span id="lvFcSrc" class="lv-src"></span></label>' +
+    '<label>Fin del inhub <input id="lvEnd" type="time" value="' + targetTime() + '"><span class="lv-src">velocidad necesaria hasta esta hora</span></label>' +
     '</div><p class="muted lv-note">Las otras pestañas siguen funcionando con los CSV que cargás a mano. Esta pestaña consulta FOS y EasyDocking con tu sesión, sin guardar contraseñas.</p></article>' +
     '<article class="card lv-adj"><h2>Ajuste del inhub · excluir post CPT</h2>' +
     '<div class="lv-controls">' +
@@ -733,7 +823,9 @@ export function liveView() {
   $('lvEd').onclick = () => api().connectEasyDocking();
   $('lvNow').onclick = () => refresh();
   $('lvIv').onchange = e => { lsSet(LS.interval, Number(e.target.value)); schedule(); };
-  $('lvFc').onchange = e => { const n = Number(e.target.value); lsSet(LS.projection, n > 0 ? n : 0); paint(); };
+  $('lvFc').onchange = e => { const n = Number(e.target.value); lsSet(LS.projection, n > 0 ? { day: opDay(), v: n } : null); paint(); };
+  $('lvEnd').onchange = e => { lsSet(LS.target, validHHMM(e.target.value) ? e.target.value : ''); if (!validHHMM(e.target.value)) e.target.value = targetTime(); paint(); };
+  if ($('lvGoogle')) $('lvGoogle').onclick = () => gsConnect();
   $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); if (excFile && adj().csv?.mode === 'fuera') procesarExclusion(excFile); else { paint(); refresh(); } };
   $('lvExcMode').onchange = e => { saveAdj({ fileMode: e.target.value }); if (excFile) procesarExclusion(excFile); else paint(); };
   $('lvAir').onchange = e => { saveAdj({ excludeAir: e.target.checked }); live.expanded.clear(); paint(); };
@@ -748,6 +840,7 @@ export function initLive() {
   live.started = true;
   api().onLoginClosed(() => setTimeout(refresh, 800));
   api().onStatus(d => { if (d?.source === 'fos' && d.ok) setTimeout(refresh, 3000); });
+  window.addEventListener('gsheets:update', () => { if ($('lvData')) paint(); });
   liveView();
   refresh();
   schedule();

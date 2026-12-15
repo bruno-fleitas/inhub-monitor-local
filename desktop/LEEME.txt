@@ -16,6 +16,27 @@ PESTAÑA "SOLDATI · MONITOR EN VIVO"
 - Se actualiza solo cada 1 minuto (se puede cambiar). "Actualizar ahora" fuerza una consulta.
 - No se guarda ninguna contraseña de FOS ni de EasyDocking en la app.
 
+GOOGLE SHEETS (PROYECTADO, PLAN DE VEHÍCULOS Y AUDITORÍAS)
+- "Conectar Google": iniciá sesión con la cuenta que ve las planillas. La ventana se cierra sola.
+  Se lee en solo lectura; no se modifica ni se publica ninguna planilla.
+- Proyectado: el último de la hoja "Volúmenes" (si el mismo día hay corrección, toma la corrección).
+  Se completa solo en el Resumen y en la pestaña en vivo. Si lo escribís a mano, queda el tuyo
+  (en la pestaña en vivo, borralo para volver al automático).
+- Plan vs Real · Vehículos: el plan sale de "curba de arribos" (y "curba de arribos Echeverria").
+  Podés elegir la fecha. Si editás o pegás un plan, pasa a manual; "Usar plan de la planilla" vuelve.
+- Auditoría PLO (en la pestaña en vivo): solo Soldati (CIU) y sin auditores de Echeverría.
+  El % auditado sobre inhub usa el inhub neto de FOS que la app vio ese día (los días en que la app
+  no estuvo abierta muestran "—").
+- Se relee cada 10 minutos; "Actualizar planillas" fuerza la lectura.
+
+HORA DE FIN DEL INHUB
+- En la pestaña en vivo, "Fin del inhub" (por ejemplo 22:30) define la descarga x hora necesaria y
+  la comparación con la velocidad real.
+
+COPIAR IMAGEN Y MENÚ
+- Todos los gráficos y tablas tienen "📋 Copiar imagen" (arriba a la derecha) para pegar en WhatsApp.
+- ☰ oculta o muestra el menú de la izquierda para tener más pantalla.
+
 AJUSTE DEL INHUB (EXCLUIR POST CPT Y POST 00 HS)
 - Día operativo: arranca a la hora de inicio del inhub (por defecto 09:00) y sigue hasta esa hora del
   día siguiente. Entre las 00:00 y las 09:00 se sigue viendo la operación del día anterior.

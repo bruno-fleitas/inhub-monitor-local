@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Inhub Monitor Local</title>
-  <link rel="stylesheet" href="./css/app.css?v=20261209-event-bigger-sb-1">
+  <link rel="stylesheet" href="./css/app.css?v=20261215-sheets-1">
 </head>
 <body>
   <!-- LOGIN OVERLAY -->
@@ -23,6 +23,7 @@
 
   <aside class="sidebar" id="appSidebar" style="display:none">
     <div class="brand">INHUB <span>LOCAL</span></div>
+    <button id="navPin" class="nav-pin" type="button"></button>
     <nav>
       <button class="nav active" data-view="resumen">Resumen ejecutivo</button>
       <button class="nav nav-live" data-view="live-soldati">Soldati · Monitor en vivo</button>
@@ -45,9 +46,12 @@
 
   <main class="main" id="appMain" style="display:none">
     <header class="topbar">
-      <div>
+      <div class="topbar-left">
+        <button id="navToggle" class="nav-toggle" type="button" title="Mostrar / ocultar menú">☰</button>
+        <div>
         <h1>Monitor Operativo Inhub</h1>
         <p>Procesamiento local · arquitectura de alto rendimiento</p>
+        </div>
       </div>
       <div class="topbar-right">
         <span id="userInfo" class="badge"></span>
