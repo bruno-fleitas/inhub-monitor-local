@@ -138,10 +138,13 @@ async function fosGet(url) {
   }
 }
 
-// Trae los reportes de los días de CPT siguientes hasta que uno venga vacío (máx. 7).
-async function fetchFosReports(site) {
+// Trae los reportes de los días de CPT siguientes al día operativo hasta que uno venga vacío (máx. 7).
+// opDay (YYYY-MM-DD) lo decide la página: entre las 00:00 y la hora de inicio del inhub sigue siendo el día anterior.
+const validDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const dayToDate = v => { const [y, m, d] = v.split('-').map(Number); return new Date(y, m - 1, d, 12, 0, 0); };
+async function fetchFosReports(site, opDay) {
   const facility = (SITES[site] || SITES.soldati).facility;
-  const reports = []; let d = new Date();
+  const reports = []; let d = validDay(opDay) ? dayToDate(opDay) : new Date();
   for (let i = 0; i < 7; i++) {
     d = nextReportDate(d);
     const day = isoDay(d);
@@ -185,9 +188,9 @@ async function edPage() {
   return edWorker.webContents;
 }
 
-async function fetchEasyDocking() {
+async function fetchEasyDocking(opDay) {
   const wc = await edPage();
-  const date = isoDay(new Date());
+  const date = validDay(opDay) ? opDay : isoDay(new Date());
   const url = ED_ORIGIN + '/meliciudad/root/locations/excel/' + date + '/' + date + '/xls';
   const r = await wc.executeJavaScript(`(async () => {
     const c = new AbortController(); const t = setTimeout(() => c.abort(), ${TIMEOUT_MS});
@@ -224,13 +227,13 @@ const wrap = fn => async (_e, ...args) => {
 };
 ipcMain.handle('live:connect-fos', () => { openFosLogin(); return { ok: true }; });
 ipcMain.handle('live:connect-ed', () => { openEdLogin(); return { ok: true }; });
-ipcMain.handle('live:fetch-fos', wrap(site => fetchFosReports(site)));
-ipcMain.handle('live:fetch-ed', wrap(async () => {
-  try { return await fetchEasyDocking(); }
+ipcMain.handle('live:fetch-fos', wrap((site, opDay) => fetchFosReports(site, opDay)));
+ipcMain.handle('live:fetch-ed', wrap(async opDay => {
+  try { return await fetchEasyDocking(opDay); }
   catch (e) {
     if (/^SIN_SESION/.test(e.message)) throw e;
     await new Promise(r => setTimeout(r, 3000));   // un reintento ante demoras o cortes momentáneos
-    return fetchEasyDocking();
+    return fetchEasyDocking(opDay);
   }
 }));
 ipcMain.handle('live:fos-get', wrap(url => {

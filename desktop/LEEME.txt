@@ -16,13 +16,18 @@ PESTAÑA "SOLDATI · MONITOR EN VIVO"
 - Se actualiza solo cada 1 minuto (se puede cambiar). "Actualizar ahora" fuerza una consulta.
 - No se guarda ninguna contraseña de FOS ni de EasyDocking en la app.
 
-AJUSTE DEL INHUB (EXCLUIR POST CPT)
-- "Inicio del inhub" (por defecto 09:00): las descargas de EasyDocking se cuentan desde esa hora.
-- "Excluir MELI Air" (marcado por defecto): resta las zonas terminadas en _A de los bipeados y las saca del Control HU y del detalle.
+AJUSTE DEL INHUB (EXCLUIR POST CPT Y POST 00 HS)
+- Día operativo: arranca a la hora de inicio del inhub (por defecto 09:00) y sigue hasta esa hora del
+  día siguiente. Entre las 00:00 y las 09:00 se sigue viendo la operación del día anterior.
+- EasyDocking se consulta con la fecha del día operativo y se cuenta desde la hora de inicio:
+  las descargas después de las 00:00 no suman.
+- "Excluir MELI Air" (marcado por defecto): resta las zonas terminadas en _A.
 - "Excluir cantidad": un número de piezas que se resta de los bipeados de FOS.
-- "Excluir por archivo": CSV del TMS (resta los shipments ingresados hoy antes de la hora de inicio)
-  o una lista con números de shipment (resta todos). Se usa un archivo por vez; el último reemplaza al anterior.
-- Lo cargado vale solo para el día; al día siguiente arranca en cero.
+- "Excluir por archivo" (CSV o Excel del TMS, o lista de shipments), con dos modos:
+    · Excluir lo de fuera del horario: los ingresados antes de la hora de inicio o después de las 00:00.
+    · Excluir todos los shipments: para un archivo que ya trae solo los post 00 hs / post CPT.
+  Se restan del bipeado y, por zona y estado (pendiente / HU abierta / HU cerrada), del Control HU.
+- Lo cargado vale para el día operativo; el siguiente arranca en cero.
 
 CONECTADOS NECESARIOS
 - Objetivo de avance %, hora objetivo y productividad por persona: editables en la pestaña en vivo.

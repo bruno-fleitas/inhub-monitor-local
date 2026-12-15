@@ -53,7 +53,6 @@ const P = v => v == null || !Number.isFinite(Number(v)) ? '—' : pf.format(Numb
 const sum = (a, f) => a.reduce((s, x) => s + (Number(f(x)) || 0), 0);
 const tone = v => v == null ? '' : v >= 95 ? 'lv-good' : v >= 80 ? 'lv-warn' : 'lv-bad';
 const aging = iso => { if (!iso) return ''; const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm'; };
-const todayIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
 function projection() {
   const saved = Number(lsGet(LS.projection, 0));
@@ -67,20 +66,45 @@ function hoursUntil(hhmm) {
   return (end - now) / 3600000;
 }
 
+// ---------- día operativo ----------
+// El día operativo arranca a la hora de inicio del inhub (default 09:00) y dura hasta esa hora del día
+// siguiente: entre las 00:00 y las 09:00 se sigue mostrando la operación del día anterior.
+const isoOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function opDay() {
+  const a = lsGet(LS.adjust, {}) || {}, st = Number.isInteger(a.startHour) ? a.startHour : 9;
+  const d = new Date(); if (d.getHours() < st) d.setDate(d.getDate() - 1);
+  return isoOf(d);
+}
+const opDayLabel = () => { const [y, m, d] = opDay().split('-'); return d + '/' + m; };
+
 // ---------- ajuste del inhub (excluir post CPT) ----------
-// Inicio del inhub: se guarda siempre. Cantidad manual y archivo: valen solo para el día en que se cargaron.
-let excFile = null; // último archivo cargado (para recalcular si cambia la hora de inicio)
+// Inicio del inhub, MELI Air y modo del archivo: se guardan siempre.
+// Cantidad manual y archivo: valen para el día operativo en que se cargaron.
+let excFile = null; // último archivo cargado (para recalcular si cambia la hora de inicio o el modo)
 function adj() {
-  const a = lsGet(LS.adjust, {}) || {}, today = todayIso(), same = a.day === today;
-  return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, excludeAir: a.excludeAir !== false, manual: same ? Math.max(0, Number(a.manual) || 0) : 0, csv: same ? a.csv || null : null };
+  const a = lsGet(LS.adjust, {}) || {}, day = opDay(), same = a.day === day;
+  return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, excludeAir: a.excludeAir !== false, fileMode: ['fuera', 'todos'].includes(a.fileMode) ? a.fileMode : 'fuera',
+    manual: same ? Math.max(0, Number(a.manual) || 0) : 0, csv: same ? a.csv || null : null };
 }
 function saveAdj(patch) {
-  const a = lsGet(LS.adjust, {}) || {}, today = todayIso();
-  const base = a.day === today ? a : { startHour: a.startHour, excludeAir: a.excludeAir };
-  lsSet(LS.adjust, { ...base, ...patch, day: today });
+  const a = lsGet(LS.adjust, {}) || {}, day = opDay();
+  const base = a.day === day ? a : { startHour: a.startHour, excludeAir: a.excludeAir, fileMode: a.fileMode };
+  lsSet(LS.adjust, { ...base, ...patch, day });
 }
-const excluded = () => { const a = adj(); return a.manual + (a.csv?.count || 0); };
 const isAirZone = z => /_A$/i.test(String(z || '').trim());
+// Shipments del archivo que se restan del bipeado (sin los de MELI Air si MELI Air ya se excluye entero)
+function csvExcl() {
+  const a = adj(), c = a.csv; if (!c) return 0;
+  if (!c.byZone || !a.excludeAir) return c.count || 0;
+  let air = 0; for (const [z, v] of Object.entries(c.byZone)) if (isAirZone(z)) air += v.total || 0;
+  return Math.max(0, (c.count || 0) - air);
+}
+const excluded = () => adj().manual + csvExcl();
+// Descuento por zona para el Control HU y el detalle: { inhub, processed, closed }
+function zoneExcl(zone) {
+  const z = adj().csv?.byZone?.[zone]; if (!z) return null;
+  return { inhub: z.et || 0, processed: (z.ab || 0) + (z.ce || 0), closed: z.ce || 0 };
+}
 // Bipeado neto = FOS − MELI Air (si está excluido) − exclusiones manuales/archivo
 function bipNeto(s) { if (!s) return null; return Math.max(0, s.bipeados - (adj().excludeAir ? s.meliAir : 0) - excluded()); }
 // Paquetes de EasyDocking desde la hora de inicio del inhub
@@ -94,24 +118,30 @@ async function procesarExclusion(file) {
   const info = $('lvAdjInfo'); if (info) info.textContent = 'Leyendo ' + file.name + '…';
   try {
     const st = adj().startHour;
-    const r = await onceWorker(EXC_URL, { type: 'PROCESS_EXCLUSION', file, day: todayIso(), startHour: st }, p => { if (info) info.textContent = 'Leyendo ' + file.name + '… ' + Math.round(p * 100) + '%'; });
+    const r = await onceWorker(EXC_URL, { type: 'PROCESS_EXCLUSION', file, day: opDay(), startHour: st, mode: adj().fileMode }, p => { if (info) info.textContent = 'Leyendo ' + file.name + '… ' + Math.round(p * 100) + '%'; });
     excFile = file;
-    saveAdj({ csv: { count: r.count, mode: r.mode, fileName: r.fileName, startHour: st, unicos: r.unicos, despues: r.despues, otrosDias: r.otrosDias, sinFecha: r.sinFecha, at: Date.now() } });
+    saveAdj({ csv: { count: r.count, mode: r.mode, fileName: r.fileName, startHour: st, day: r.day, unicos: r.unicos, antes: r.antes, post00: r.post00, dentro: r.dentro, anteriores: r.anteriores, sinFecha: r.sinFecha, byZone: r.byZone, sinZona: r.sinZona, at: Date.now() } });
   } catch (e) { if (info) info.textContent = '⚠ ' + e.message; return; }
   paint();
 }
 function adjInfoText() {
-  const a = adj(), c = a.csv; const parts = [];
+  const a = adj(), c = a.csv, parts = [], hh = h => String(h).padStart(2, '0') + ':00';
   if (a.manual) parts.push('Cantidad manual: ' + N(a.manual));
   if (c) {
-    parts.push(c.mode === 'tms'
-      ? 'Archivo «' + esc(c.fileName) + '»: ' + N(c.count) + ' shipments ingresados hoy antes de las ' + String(c.startHour).padStart(2, '0') + ':00 (de ' + N(c.unicos) + ' en el archivo; ' + N(c.despues) + ' desde la hora de inicio' + (c.otrosDias ? ', ' + N(c.otrosDias) + ' de otros días' : '') + (c.sinFecha ? ', ' + N(c.sinFecha) + ' sin fecha de ingreso' : '') + ')'
-      : 'Lista «' + esc(c.fileName) + '»: ' + N(c.count) + ' shipments únicos');
-    if (c.mode === 'tms' && c.startHour !== a.startHour) parts.push('⚠ el archivo se calculó con inicio ' + String(c.startHour).padStart(2, '0') + ':00; volvé a cargarlo');
+    if (c.mode === 'fuera') {
+      parts.push('Archivo «' + esc(c.fileName) + '»: ' + N(c.count) + ' shipments fuera del inhub del ' + opDayLabel() + ' (' + N(c.antes) + ' antes de las ' + hh(c.startHour) + ' y ' + N(c.post00) + ' después de las 00:00)' +
+        ' · quedan ' + N(c.dentro) + ' dentro del horario' + (c.anteriores ? ', ' + N(c.anteriores) + ' de días anteriores' : '') + (c.sinFecha ? ', ' + N(c.sinFecha) + ' sin fecha' : ''));
+      if (c.startHour !== a.startHour) parts.push('⚠ el archivo se calculó con inicio ' + hh(c.startHour) + '; volvé a cargarlo');
+    } else parts.push('Archivo «' + esc(c.fileName) + '»: se excluyen sus ' + N(c.count) + ' shipments');
+    if (c.byZone) {
+      let et = 0, ab = 0, ce = 0; for (const [z, v] of Object.entries(c.byZone)) { if (a.excludeAir && isAirZone(z)) continue; et += v.et; ab += v.ab; ce += v.ce; }
+      parts.push('en el Control HU se descuentan ' + N(et) + ' etiquetados (' + N(ab) + ' en HU abierta, ' + N(ce) + ' en HU cerrada, ' + N(et - ab - ce) + ' pendientes)');
+    }
   }
   const s = fosSummary(), air = a.excludeAir && s ? s.meliAir : 0;
   if (a.excludeAir) parts.unshift('MELI Air: ' + (s ? N(air) : '—') + ' (zonas _A)');
-  return parts.length ? '<b>Total a excluir de los bipeados FOS: ' + N(excluded() + air) + '</b> · ' + parts.join(' · ') : 'Sin exclusiones cargadas para hoy.';
+  return '<b>Día operativo ' + opDayLabel() + '</b> (hasta las ' + hh(a.startHour) + ' del día siguiente) · ' +
+    (parts.length ? '<b>Total a excluir de los bipeados FOS: ' + N(excluded() + air) + '</b> · ' + parts.join(' · ') : 'Sin exclusiones cargadas para este día.');
 }
 
 // ---------- velocidad real (muestras de bipeados) ----------
@@ -151,9 +181,10 @@ function fosSummary() {
 function zonas() {
   const out = [];
   const noAir = adj().excludeAir;
-  for (const rep of live.fos?.reports || []) for (const g of rep.data?.cpts || []) for (const d of g.details || []) {
+  for (const rep of live.fos?.reports || []) for (const g of rep.data?.cpts || []) for (let d of g.details || []) {
     if (noAir && isAirZone(d.zone)) continue;
-    const w = d.wave || g.wave || {};
+    const w = d.wave || g.wave || {}, ex = zoneExcl(d.zone) || { inhub: 0, processed: 0, closed: 0 };
+    d = { ...d, totalInhub: Math.max(0, (Number(d.totalInhub) || 0) - ex.inhub), processed: Math.max(0, (Number(d.processed) || 0) - ex.processed), totalClosed: Math.max(0, (Number(d.totalClosed) || 0) - ex.closed) };
     const h = (d.hus || []).reduce((a, x) => { for (const k of ['total', 'opened', 'closed', 'loaded', 'sent']) a[k] = (a[k] || 0) + (Number(x[k]) || 0); return a; }, {});
     out.push({
       day: rep.day, cptIso: d.cpt || g.cpt, fecha: fecha(d.cpt || g.cpt), cpt: hora(d.cpt || g.cpt),
@@ -251,7 +282,8 @@ async function exportarShipments() {
 async function refresh() {
   if (!api() || live.busy) return;
   live.busy = true; paintStatus();
-  const [fos, ed] = await Promise.all([api().fetchFos(SITE), api().fetchEasyDocking()]);
+  const day = opDay();
+  const [fos, ed] = await Promise.all([api().fetchFos(SITE, day), api().fetchEasyDocking(day)]);
   if (fos.ok) {
     live.fos = fos.data; live.fosError = ''; live.fosNeedsLogin = false;
     const s = fosSummary(); if (s) addSample(s.bipeados, s.meliAir);
@@ -395,7 +427,8 @@ function huRowsFos() {
   const main = live.fos?.reports?.[0]; if (!main) return null;
   const byCpt = new Map(), air = { etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 };
   for (const g of main.data?.cpts || []) for (const d of g.details || []) {
-    const et = Number(d.totalInhub) || 0, pr = Number(d.processed) || 0, ce = Number(d.totalClosed) || 0;
+    const ex = zoneExcl(d.zone) || { inhub: 0, processed: 0, closed: 0 };
+    const et = Math.max(0, (Number(d.totalInhub) || 0) - ex.inhub), pr = Math.min(et, Math.max(0, (Number(d.processed) || 0) - ex.processed)), ce = Math.min(pr, Math.max(0, (Number(d.totalClosed) || 0) - ex.closed));
     const x = { etiquetado: et, abierto: Math.max(0, pr - ce), cerrado: ce, pendiente: Math.max(0, et - pr) };
     const target = /_A$/i.test(String(d.zone || '').trim()) ? air : (() => {
       const h = Number(new Date(d.cpt || g.cpt).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ }));
@@ -674,21 +707,23 @@ export function liveView() {
     '<label>Inicio del inhub <select id="lvStart">' + Array.from({ length: 13 }, (_, h) => '<option value="' + h + '"' + (h === adj().startHour ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('') + '</select></label>' +
     '<label class="lv-check"><input id="lvAir" type="checkbox"' + (adj().excludeAir ? ' checked' : '') + '> Excluir MELI Air</label>' +
     '<label>Excluir cantidad <input id="lvExcN" type="number" min="0" step="1" placeholder="piezas"></label>' +
-    '<label class="lv-file">Excluir por archivo <input id="lvExcFile" type="file" accept=".csv,.txt"></label>' +
-    '<button class="smallbtn ghost" id="lvExcClear">Quitar exclusiones de hoy</button>' +
+    '<label>Archivo <select id="lvExcMode">' + [['fuera', 'Excluir lo de fuera del horario'], ['todos', 'Excluir todos los shipments']].map(([v, l]) => '<option value="' + v + '"' + (adj().fileMode === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+    '<label class="lv-file">Excluir por archivo <input id="lvExcFile" type="file" accept=".csv,.txt,.xlsx,.xls"></label>' +
+    '<button class="smallbtn ghost" id="lvExcClear">Quitar exclusiones del día</button>' +
     '</div><p id="lvAdjInfo" class="lv-note"></p>' +
-    '<p class="muted lv-note">Archivo: CSV del TMS (cuenta los shipments con «Inbound Date Included» de hoy antes de la hora de inicio) o una lista de números de shipment (excluye todos). Se resta de los bipeados de FOS. Las descargas de EasyDocking se cuentan desde la hora de inicio. Lo cargado vale solo para hoy.</p></article>' +
+    '<p class="muted lv-note">Archivo (CSV o Excel del TMS, o lista de shipments). «Fuera del horario»: excluye los ingresados antes de la hora de inicio o después de las 00:00 del día operativo. «Todos»: excluye todos los shipments del archivo (por ejemplo, un archivo que ya tiene solo los post 00 hs). Se restan del bipeado y, por zona y estado, del Control HU. EasyDocking se cuenta desde la hora de inicio y solo con la fecha del día operativo. Lo cargado vale para el día operativo.</p></article>' +
     '<div id="lvData"></div>';
   $('lvFos').onclick = () => api().connectFos();
   $('lvEd').onclick = () => api().connectEasyDocking();
   $('lvNow').onclick = () => refresh();
   $('lvIv').onchange = e => { lsSet(LS.interval, Number(e.target.value)); schedule(); };
   $('lvFc').onchange = e => { const n = Number(e.target.value); lsSet(LS.projection, n > 0 ? n : 0); paint(); };
-  $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); if (excFile && adj().csv?.mode === 'tms') procesarExclusion(excFile); else paint(); };
+  $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); if (excFile && adj().csv?.mode === 'fuera') procesarExclusion(excFile); else { paint(); refresh(); } };
+  $('lvExcMode').onchange = e => { saveAdj({ fileMode: e.target.value }); if (excFile) procesarExclusion(excFile); else paint(); };
   $('lvAir').onchange = e => { saveAdj({ excludeAir: e.target.checked }); live.expanded.clear(); paint(); };
   $('lvExcN').onchange = e => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); saveAdj({ manual: n }); paint(); };
   $('lvExcFile').onchange = e => { const f = e.target.files?.[0]; if (f) procesarExclusion(f); e.target.value = ''; };
-  $('lvExcClear').onclick = () => { if (!confirm('¿Quitar la cantidad manual y el archivo de exclusión de hoy?')) return; excFile = null; saveAdj({ manual: 0, csv: null }); paint(); };
+  $('lvExcClear').onclick = () => { if (!confirm('¿Quitar la cantidad manual y el archivo de exclusión de este día operativo?')) return; excFile = null; saveAdj({ manual: 0, csv: null }); paint(); };
   paint();
 }
 

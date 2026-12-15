@@ -130,7 +130,8 @@ Fuentes en vivo (con la sesión de cada usuario; no se guardan contraseñas):
 | Armado de HU por CPT/zona | FOS `cpts[].details[]` | % avance = `totalClosed / totalInhub`; OOT = `outOnTime / totalInhub` |
 | Shipments pendientes de armado | FOS `packages/readyForAssembly` | por CPT + zona, paginado |
 | Descargas por hora / vehículos | EasyDocking `locations/excel/<hoy>/<hoy>/xls` | mismo worker que *Registros descarga* (descarga + add, con CANT PAQUETES) |
-| Ajuste post CPT | manual / `workers/exclusion.worker.js` | bipeados − (cantidad manual + shipments del CSV TMS con *Inbound Date Included* de hoy antes de la hora de inicio, o de una lista); descargas ED desde la hora de inicio (default 09:00) |
+| Día operativo | hora de inicio del inhub (default 09:00) | entre 00:00 y la hora de inicio se sigue consultando el día anterior (FOS y EasyDocking) |
+| Ajuste post CPT / post 00 hs | manual / `workers/exclusion.worker.js` | bipeados − (cantidad manual + shipments del CSV/Excel del TMS ingresados antes de la hora de inicio o después de las 00:00 del día operativo, o todos los de una lista); también se descuentan por zona y estado del Control HU |
 | Velocidad real | lecturas de bipeados guardadas | (último − hace ~1 h) / horas; requiere ≥ 15 min de lecturas |
 | Descarga necesaria por hora | proyectado − bipeados | ÷ horas hasta la hora objetivo de Operación (Soldati) |
 
