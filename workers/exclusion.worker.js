@@ -9,7 +9,9 @@
 //  - Lista de shipments (columna Shipment ID o un número por renglón): siempre 'todos'.
 // Devuelve además el detalle por zona (Labeling Zone) y estado (Hub Status), con la misma
 // clasificación que Control HU: etiquetado / HU abierto (in_packing_list) / HU cerrado.
-// Mensaje: { type:'PROCESS_EXCLUSION', file, day:'YYYY-MM-DD' (día operativo), startHour:9, mode:'auto'|'fuera'|'todos' }
+// Mensaje: { type:'PROCESS_EXCLUSION', file, day:'YYYY-MM-DD' (día operativo), startHour:9, huStartHour:0, mode:'auto'|'fuera'|'todos' }
+// El armado de HU arranca antes que el inhub (huStartHour, como en el Control HU del CSV): lo ingresado
+// el mismo día entre huStartHour y startHour se resta del inhub pero NO del Control HU (byZone.et/ab/ce).
 const DEC = new TextDecoder('utf-8');
 const norm = s => String(s ?? '').replace(/[   ]/g, ' ').replace(/[\r\n\t_]+/g, ' ').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 const SHIP_NAMES = ['Shipment ID', 'SHIPMENT_ID', 'SHIPMENT ID', 'SHIPMENT', 'Shipment', 'Nro de shipment', 'Envio', 'Envío'];
@@ -54,12 +56,12 @@ async function excelLines(file) {
   return rows.map(r => r.map(c => { const s = String(c ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';'));
 }
 
-async function process(file, day, startHour, modeReq) {
+async function process(file, day, startHour, modeReq, huStart) {
   const [y, mo, dd] = String(day).split('-').map(Number), op = dayNum(y, mo, dd);
   const byId = new Map();            // id → { zone, status } de los excluidos (el último renglón manda)
   const all = new Set();
   let headers = null, d = ',', si = -1, ii = -1, zi = -1, ti = -1, mode = '', noHeader = false;
-  let rows = 0, sinFecha = 0, antes = 0, post00 = 0, dentro = 0, anteriores = 0;
+  let rows = 0, sinFecha = 0, antes = 0, post00 = 0, dentro = 0, anteriores = 0, huKeepN = 0;
   const handle = raw => {
     const line = String(raw).replace(/\r$/, ''); if (!line.trim()) return;
     if (!headers && !noHeader) {
@@ -83,7 +85,7 @@ async function process(file, day, startHour, modeReq) {
     if (mode === 'todos') { byId.set(id, info); return; }
     if (!p || p.h == null) { sinFecha++; return; }
     const pd = dayNum(p.y, p.m, p.d);
-    if (pd === op && p.h < startHour) { antes++; byId.set(id, info); }
+    if (pd === op && p.h < startHour) { antes++; if (p.h >= huStart) { info.huKeep = true; huKeepN++; } byId.set(id, info); }
     else if (pd > op) { post00++; byId.set(id, info); }
     else if (pd < op) { anteriores++; if (mode === 'fuera') byId.set(id, info); }
     else dentro++;
@@ -105,19 +107,20 @@ async function process(file, day, startHour, modeReq) {
   }
   // detalle por zona: etiquetado / abierto / cerrado (misma regla que Control HU)
   const byZone = {}; let sinZona = 0; const times = [];
-  for (const { zone, status, tmin } of byId.values()) {
+  for (const { zone, status, tmin, huKeep } of byId.values()) {
     if (tmin != null) times.push(tmin);
     if (!zone) { sinZona++; continue; }
     const z = byZone[zone] || (byZone[zone] = { total: 0, et: 0, ab: 0, ce: 0 });
     z.total++;
+    if (huKeep) { z.keep = (z.keep || 0) + 1; continue; } // sigue contando en el Control HU
     if (ETIQ.has(status)) { z.et++; if (ABIERTO.has(status)) z.ab++; if (CERRADO.has(status)) z.ce++; }
   }
   times.sort((a, b) => a - b);
-  return { mode, count: byId.size, times, rows, unicos: all.size, sinFecha, antes, post00, dentro, anteriores, byZone, sinZona, day, startHour, fileName: file.name };
+  return { mode, count: byId.size, times, rows, unicos: all.size, sinFecha, antes, post00, dentro, anteriores, byZone, sinZona, day, startHour, huStart, huKeep: huKeepN, fileName: file.name };
 }
 
 self.onmessage = async e => {
   if (e.data?.type !== 'PROCESS_EXCLUSION') return;
-  try { self.postMessage({ type: 'RESULT', result: await process(e.data.file, e.data.day, Number(e.data.startHour) || 0, e.data.mode || 'auto') }); }
+  try { self.postMessage({ type: 'RESULT', result: await process(e.data.file, e.data.day, Number(e.data.startHour) || 0, e.data.mode || 'auto', Math.max(0, Math.min(23, Number(e.data.huStartHour) || 0))) }); }
   catch (err) { self.postMessage({ type: 'ERROR', message: err.message || String(err) }); }
 };

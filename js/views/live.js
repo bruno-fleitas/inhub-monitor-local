@@ -38,7 +38,7 @@ const LS = {
   mlf: 'live_mlf_' + SITE,           // ocupación MLF leída por HU { hu: [porcentaje, leído_ms] }
   dims: 'live_bo_dims'               // medidas del back office { shipment: [largo, ancho, alto, peso_g] }
 };
-const EXC_URL = './workers/exclusion.worker.js?v=live-3';
+const EXC_URL = './workers/exclusion.worker.js?v=live-4';
 
 const api = () => window.liveApi;
 const live = {
@@ -102,12 +102,12 @@ const opDayLabel = () => { const [y, m, d] = opDay().split('-'); return d + '/' 
 let excFile = null; // último archivo cargado (para recalcular si cambia la hora de inicio o el modo)
 function adj() {
   const a = lsGet(LS.adjust, {}) || {}, day = opDay(), same = a.day === day;
-  return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, excludeAir: a.excludeAir !== false, fileMode: ['fuera', 'horario', 'todos'].includes(a.fileMode) ? a.fileMode : 'fuera',
+  return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, huStart: Number.isInteger(a.huStart) ? a.huStart : 0, excludeAir: a.excludeAir !== false, fileMode: ['fuera', 'horario', 'todos'].includes(a.fileMode) ? a.fileMode : 'fuera',
     manual: same ? Math.max(0, Number(a.manual) || 0) : 0, csv: same ? a.csv || null : null };
 }
 function saveAdj(patch) {
   const a = lsGet(LS.adjust, {}) || {}, day = opDay();
-  const base = a.day === day ? a : { startHour: a.startHour, excludeAir: a.excludeAir, fileMode: a.fileMode };
+  const base = a.day === day ? a : { startHour: a.startHour, huStart: a.huStart, excludeAir: a.excludeAir, fileMode: a.fileMode };
   lsSet(LS.adjust, { ...base, ...patch, day });
 }
 const isAirZone = z => /_A$/i.test(String(z || '').trim());
@@ -133,13 +133,16 @@ function edFrom(r) {
   for (let h = 0; h < 24; h++) { if (h >= st) { pk += by[h] || 0; veh += vh[h]?.veh || 0; } else { prevPk += by[h] || 0; prevVeh += vh[h]?.veh || 0; } }
   return { pk, veh, prevPk, prevVeh };
 }
+// Hora desde la que se arma HU («Armado de HU desde», 00:00 por defecto): lo ingresado entre esa hora y el
+// inicio del inhub se resta del bipeado pero sigue contando en el Control HU, como en el monitor por CSV.
+function huStartHour() { return Math.min(adj().huStart, adj().startHour); }
 async function procesarExclusion(file) {
   const info = $('lvAdjInfo'); if (info) info.textContent = 'Leyendo ' + file.name + '…';
   try {
-    const st = adj().startHour;
-    const r = await onceWorker(EXC_URL, { type: 'PROCESS_EXCLUSION', file, day: opDay(), startHour: st, mode: adj().fileMode }, p => { if (info) info.textContent = 'Leyendo ' + file.name + '… ' + Math.round(p * 100) + '%'; });
+    const st = adj().startHour, hs = huStartHour();
+    const r = await onceWorker(EXC_URL, { type: 'PROCESS_EXCLUSION', file, day: opDay(), startHour: st, huStartHour: hs, mode: adj().fileMode }, p => { if (info) info.textContent = 'Leyendo ' + file.name + '… ' + Math.round(p * 100) + '%'; });
     excFile = file;
-    saveAdj({ csv: { count: r.count, mode: r.mode, fileName: r.fileName, startHour: st, day: r.day, unicos: r.unicos, antes: r.antes, post00: r.post00, times: r.times, dentro: r.dentro, anteriores: r.anteriores, sinFecha: r.sinFecha, byZone: r.byZone, sinZona: r.sinZona, at: Date.now() } });
+    saveAdj({ csv: { count: r.count, mode: r.mode, fileName: r.fileName, startHour: st, day: r.day, unicos: r.unicos, antes: r.antes, post00: r.post00, times: r.times, dentro: r.dentro, anteriores: r.anteriores, sinFecha: r.sinFecha, byZone: r.byZone, sinZona: r.sinZona, huStart: r.huStart, huKeep: r.huKeep, at: Date.now() } });
   } catch (e) { if (info) info.textContent = '⚠ ' + e.message; return; }
   paint();
 }
@@ -172,7 +175,10 @@ function adjInfoText() {
     } else parts.push('Archivo «' + esc(c.fileName) + '»: se excluyen sus ' + N(c.count) + ' shipments');
     if (c.byZone) {
       let et = 0, ab = 0, ce = 0; for (const [z, v] of Object.entries(c.byZone)) { if (a.excludeAir && isAirZone(z)) continue; et += v.et; ab += v.ab; ce += v.ce; }
-      parts.push('en el Control HU se descuentan ' + N(et) + ' etiquetados (' + N(ab) + ' en HU abierta, ' + N(ce) + ' en HU cerrada, ' + N(et - ab - ce) + ' pendientes)');
+      parts.push('en el Control HU se descuentan ' + N(et) + ' etiquetados (' + N(ab) + ' en HU abierta, ' + N(ce) + ' en HU cerrada, ' + N(et - ab - ce) + ' pendientes)' +
+        (c.huStart != null ? '; el armado de HU cuenta desde las ' + hh(c.huStart) + (c.huKeep ? ', así que ' + N(c.huKeep) + ' ingresados entre las ' + hh(c.huStart) + ' y las ' + hh(c.startHour) + ' siguen en el Control HU' : '') : ''));
+      if (c.huStart != null && c.huStart !== huStartHour()) parts.push('⚠ «Armado de HU desde» cambió a las ' + hh(huStartHour()) + '; volvé a cargar el archivo');
+      if (c.huStart == null) parts.push('⚠ archivo cargado con una versión anterior: volvé a cargarlo para que el Control HU cuente desde el inicio del armado de HU');
     }
   }
   const s = fosSummary(), air = a.excludeAir && s ? s.meliAir : 0;
@@ -1015,6 +1021,7 @@ export function liveView() {
     '</div><p class="muted lv-note">Las otras pestañas siguen funcionando con los CSV que cargás a mano. Esta pestaña consulta FOS y EasyDocking con tu sesión, sin guardar contraseñas.</p></article>' +
     '<article class="card lv-adj"><h2>Ajuste del inhub · excluir post CPT</h2>' +
     '<div class="lv-controls">' +
+    '<label>Armado de HU desde <select id="lvHuStart" title="Lo ingresado entre esta hora y el inicio del inhub se resta del bipeado pero sigue contando en el Control HU">' + Array.from({ length: 13 }, (_, h) => '<option value="' + h + '"' + (h === adj().huStart ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('') + '</select></label>' +
     '<label>Inicio del inhub <select id="lvStart">' + Array.from({ length: 13 }, (_, h) => '<option value="' + h + '"' + (h === adj().startHour ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('') + '</select></label>' +
     '<label class="lv-check"><input id="lvAir" type="checkbox"' + (adj().excludeAir ? ' checked' : '') + '> Excluir MELI Air</label>' +
     '<label>Excluir cantidad <input id="lvExcN" type="number" min="0" step="1" placeholder="piezas"></label>' +
@@ -1034,7 +1041,8 @@ export function liveView() {
   if ($('lvGoogle')) $('lvGoogle').onclick = () => gsConnect();
   if ($('lvTms')) $('lvTms').onclick = () => api().connectTms();
   if ($('lvBo')) $('lvBo').onclick = () => medidasModal('');
-  $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); if (excFile && adj().csv?.mode === 'fuera') procesarExclusion(excFile); else { paint(); refresh(); } };
+  $('lvHuStart').onchange = e => { saveAdj({ huStart: Number(e.target.value) }); if (excFile && adj().csv && adj().csv.mode !== 'todos') procesarExclusion(excFile); else paint(); };
+  $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); if (excFile && adj().csv && adj().csv.mode !== 'todos') procesarExclusion(excFile); else { paint(); refresh(); } };
   $('lvExcMode').onchange = e => { saveAdj({ fileMode: e.target.value }); if (excFile) procesarExclusion(excFile); else paint(); };
   $('lvAir').onchange = e => { saveAdj({ excludeAir: e.target.checked }); live.expanded.clear(); paint(); };
   $('lvExcN').onchange = e => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); saveAdj({ manual: n }); paint(); };

@@ -73,6 +73,9 @@ AJUSTE DEL INHUB (EXCLUIR POST CPT Y POST 00 HS)
 - Si elegís el CSV de TMS de Soldati en Resumen ejecutivo, la pestaña en vivo lo usa solo para excluir
   lo de antes de la hora de inicio y lo de después de las 00:00 (botón "Usar el TMS de Resumen").
   También podés subir otro archivo.
+- Armado de HU desde (00:00 por defecto): lo ingresado entre esa hora y el inicio del inhub (09:00)
+  se resta del bipeado del inhub pero sigue contando en el Control HU, como en el monitor por CSV.
+  Los earlies y lo de después de las 00:00 se restan de los dos.
 - Lo cargado vale para el día operativo; el siguiente arranca en cero.
 
 CONECTADOS NECESARIOS
