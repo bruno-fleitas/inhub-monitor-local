@@ -22,6 +22,7 @@ import { huTone, huActiveUsers, huCptRows, huSeparateAir } from '../domain/tms.j
 import { fmtDuration } from '../core/time.js';
 import { volumes, audit, AUDIT_ESTADOS, dmy, statusHtml as gsStatus, connect as gsConnect, refresh as gsRefresh, available as gsAvailable } from '../core/gsheets.js';
 import { copyElementImage, copyCanvasImage } from '../ui/snapshot.js';
+import { vehiclePlan, vehicleBoxData, vehicleBoxHtml } from './planVsReal.js';
 
 const SITE = 'soldati';
 const FACILITY = 'ARXCF1';
@@ -831,6 +832,16 @@ function paintConectados() {
     '</table></div><p class="lv-oc-foot">Conectados ' + src + '. Avance de FOS en vivo' + (adj().excludeAir ? ' sin MELI Air' : ' con MELI Air') + '. Estos valores se guardan solo para esta pestaña.</p></section>';
 }
 
+// ---------- Plan vs Real · Vehículos (mismo plan que la pestaña Plan vs Real; real = EasyDocking en vivo) ----------
+function paintVeh() {
+  const plan = vehiclePlan(SITE), hasPlan = Object.keys(plan || {}).length > 0;
+  if (!live.ed && !hasPlan) return '';
+  const now = new Date().toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+  return '<section class="lv-veh">' + vehicleBoxHtml(vehicleBoxData(plan, live.ed?.vehiclesByHour), 'Plan vs Real · Vehículos · ' + now, 'lvVehBox') +
+    '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyVeh">📋 Copiar imagen</button><span id="lvCopyVehMsg" class="muted"></span></div>' +
+    (live.ed ? '' : '<p class="lv-oc-foot">Real: falta conectar EasyDocking.</p>') + (hasPlan ? '' : '<p class="lv-oc-foot">Sin plan: cargalo en Plan vs Real o conectá Google.</p>') + '</section>';
+}
+
 // ---------- Auditoría PLO (planilla de auditorías, hoja Acumulado) ----------
 // Solo Site = CIU y auditores que no son de Echeverría (sin «eev» ni «echeverria» en el nombre).
 // Q HU auditado = HU distintas · Q shipments bipeado = renglones con «Shipment Bipeado» completo.
@@ -966,7 +977,7 @@ function paint() {
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
-    '<div class="lv-top">' + paintSpeed() + paintHuControl() + '</div>' +
+    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintVeh() + '</div>' + paintHuControl() + '</div>' +
     paintConectados() +
     paintMlf() +
     paintAudit() +
@@ -993,6 +1004,7 @@ function paint() {
   const ad = $('lvAudDays'); if (ad) ad.onchange = () => { live.audDays = Number(ad.value); setTimeout(paint, 0); };
   const au = $('lvAudUser'); if (au) au.onchange = () => { live.audUserDay = au.value; setTimeout(paint, 0); };
   const ca = $('lvCopyAud'); if (ca) ca.onclick = () => copyElementImage($('lvAud'), $('lvCopyAudMsg'), 'auditoria_plo');
+  const cv = $('lvCopyVeh'); if (cv) cv.onclick = () => copyElementImage($('lvVehBox'), $('lvCopyVehMsg'), 'plan_vs_real_vehiculos');
   const ar = $('lvAudRefresh'); if (ar) ar.onclick = () => gsRefresh();
   const mv = $('lvMlfVer'); if (mv) mv.onchange = () => { live.mlfVer = mv.value; setTimeout(paint, 0); };
   const me = $('lvMlfEst'); if (me) me.onchange = () => { live.mlfEst = me.value; setTimeout(paint, 0); };

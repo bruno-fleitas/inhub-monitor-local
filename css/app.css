@@ -1007,3 +1007,30 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-hudash .hu-table th.lv-livecol{background:#123524;color:#86efac}
 .lv-hudash .hu-table td.lv-livecol{border-left:2px dashed #2f6b4a}
 .lv-ulive{background:#14532d!important;color:#86efac!important}
+/* ---------- Plan vs Real · Vehículos (cuadro para copiar) ---------- */
+.veh-box-row{display:flex;justify-content:center;margin:12px 0}
+.veh-box{background:#0f2340;border-radius:12px;padding:12px 14px 14px;display:inline-block;max-width:100%}
+.veh-box .veh-title{color:#e0f2fe;font-weight:800;font-size:17px;text-align:center;margin:0 0 8px;padding-bottom:7px;border-bottom:3px solid #22d3ee}
+.veh-box table{border-collapse:separate;border-spacing:5px;margin:0 auto}
+.veh-box th,.veh-box td{position:static;text-align:center;font-weight:800;padding:7px 12px;font-size:18px;min-width:88px;white-space:nowrap}
+.veh-box th{background:#0e7490;color:#fff;font-size:15px}
+.veh-box th:first-child{background:transparent}
+.veh-box td:first-child{background:#1e3a5f;color:#e0f2fe;font-size:15px;text-align:left;min-width:96px}
+.veh-box .vb-plan td{background:#13294b;color:#67e8f9}
+.veh-box .vb-real td{background:#334155;color:#fff}
+.veh-box .vb-dif td{background:#f59e0b;color:#111827}
+.veh-box .vb-mix td{background:#cbd5e1;color:#0f172a;font-size:16px}
+.veh-box .vb-plan td:first-child,.veh-box .vb-real td:first-child,.veh-box .vb-dif td:first-child,.veh-box .vb-mix td:first-child{background:#1e3a5f;color:#e0f2fe}
+.veh-box .vb-mix td.vb-empty{background:transparent}
+/* monitor en vivo: velocidades + vehículos a la izquierda, Control HU más compacto a la derecha */
+.lv-left{display:flex;flex-direction:column;gap:12px;min-width:0}
+.lv-veh{text-align:center}
+.lv-veh .veh-box{width:100%;box-sizing:border-box}
+.lv-veh .veh-box th,.lv-veh .veh-box td{font-size:clamp(13px,1.15vw,17px);padding:6px 8px;min-width:0}
+.lv-veh .lv-oc-foot{color:#64748b}
+.lv-top>.lv-hudash{zoom:.86}
+.veh-box th,.veh-box td{border:0!important;border-radius:4px}
+.veh-box table{table-layout:fixed;width:100%}
+.veh-box-row .veh-box{width:640px}
+.veh-box td:first-child,.veh-box th:first-child{width:24%}
+.veh-box>.snap-btn{top:auto;bottom:12px;right:14px;opacity:.85}.veh-box>.snap-msg{top:auto;bottom:44px}
