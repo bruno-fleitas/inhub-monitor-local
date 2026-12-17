@@ -689,16 +689,17 @@ function paintHuControl() {
   const P2 = x => pf.format(x) + '%', t = v.tot, a = v.air, uN = x => x == null ? '—' : nf.format(x);
   const pill = x => '<span class="hu-pill ' + huTone(v.av(x), v.obj) + '">' + P2(v.av(x)) + '</span>';
   const ub = x => '<span class="lv-ubadge">' + uN(x) + '</span>';
+  const pctTd = x => '<td class="lv-pct ' + huTone(v.av(x), v.obj) + '">' + P2(v.av(x)) + '</td>';
   const lh = v.hasLive ? '<th class="lv-livecol" title="Usuarios con movimiento en alguna HU del TMS en los últimos minutos">En vivo<br>(TMS)</th>' : '';
   const lc = x => v.hasLive ? '<td class="lv-livecol"><span class="lv-ubadge lv-ulive">' + uN(x) + '</span></td>' : '';
   return '<section class="hu-dashboard lv-hudash"><div class="hu-kpi-panel"><table class="hu-summary"><tr class="hu-summary-update"><td colspan="4">Última actualización &nbsp;<span class="hu-update-time">' + v.upd + '</span></td></tr>' +
     '<tr><td>TOTAL Piezas</td><td>' + nf.format(t.etiquetado) + '</td></tr><tr><td>Piezas con HU Abierto</td><td>' + nf.format(t.abierto) + '</td></tr><tr><td>Piezas HU Cerrado</td><td>' + nf.format(t.cerrado) + '</td></tr><tr><td>Piezas Pendientes de HU</td><td>' + nf.format(t.pendiente) + '</td></tr></table>' +
     '<div class="hu-big ' + huTone(v.av(t), v.obj) + '">' + P2(v.av(t)) + '</div></div>' +
-    (v.showAir ? '<section class="hu-air-compact"><h3>Armado de HU · MELI Air</h3><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>Users activos</th>' + lh + '</tr><tr class="hu-air-row"><td>00:00</td><td>' + nf.format(a.etiquetado) + '</td><td>' + nf.format(a.abierto) + '</td><td>' + nf.format(a.cerrado) + '</td><td>' + nf.format(a.pendiente) + '</td><td>' + pill(a) + '</td><td>' + ub(v.u ? v.u.air : null) + '</td>' + lc(v.lu ? v.lu.air : null) + '</tr></table></section>' : '') +
+    (v.showAir ? '<section class="hu-air-compact"><h3>Armado de HU · MELI Air</h3><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>Users activos</th>' + lh + '</tr><tr class="hu-air-row"><td>00:00</td><td>' + nf.format(a.etiquetado) + '</td><td>' + nf.format(a.abierto) + '</td><td>' + nf.format(a.cerrado) + '</td><td>' + nf.format(a.pendiente) + '</td>' + pctTd(a) + '<td>' + ub(v.u ? v.u.air : null) + '</td>' + lc(v.lu ? v.lu.air : null) + '</tr></table></section>' : '') +
     '<div class="hu-titlebar">CONTROL - CPT / XD</div><h3>Armado de HU · General (sin MELI Air)</h3>' +
     '<div class="hu-scroll hu-cpt-full"><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>% Share</th><th>Users activos</th>' + lh + '</tr>' +
-    v.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td><td>' + pill(x) + '</td><td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td><td>' + ub(v.users(x.cpt)) + '</td>' + lc(v.liveUsers(x.cpt)) + '</tr>').join('') +
-    '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td><td>' + P2(v.av(t)) + '</td><td>100,00%</td><td>' + ub(v.totalUsers) + '</td>' + lc(v.liveTotal) + '</tr></table></div>' +
+    v.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td>' + pctTd(x) + '<td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td><td>' + ub(v.users(x.cpt)) + '</td>' + lc(v.liveUsers(x.cpt)) + '</tr>').join('') +
+    '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td>' + pctTd(t) + '<td>100,00%</td><td>' + ub(v.totalUsers) + '</td>' + lc(v.liveTotal) + '</tr></table></div>' +
     (v.hasLive ? '<p class="lv-oc-foot">Users en vivo (TMS): usuarios con movimiento en alguna HU en los últimos ' + (v.lu ? v.lu.mins : 10) + ' min' + (v.lu ? '' : ' · tocá «Conectar TMS»') + '. Es solo para ver en pantalla: la imagen copiada lleva la columna del CSV.</p>' : '') +
     '<p class="lv-oc-foot">Piezas: FOS en vivo (día de CPT ' + esc(v.day) + '). Users activos: ' + (v.u ? 'CSV TMS cargado, actividad hasta ' + new Date(v.u.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) + ' · total ' + (v.mode === 'byCpt' ? 'con duplicados (por CPT)' : 'sin duplicados') : 'cargá el TMS de Soldati para verlos') + '. Colores según «Verde desde» (' + pf.format(v.obj) + '%).</p>' +
     '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button><span id="lvCopyHuMsg" class="muted"></span></div></section>';
@@ -806,30 +807,27 @@ function paintConectados() {
   const p = planHu(), c = p.c, opt = (v, l, sel) => '<option value="' + v + '"' + (sel ? ' selected' : '') + '>' + l + '</option>';
   const src = c.manual > 0 ? 'cargados a mano' : p.cs ? (p.cs.tms ? 'del TMS en vivo (' : 'del CSV TMS (') + (c.mode === 'byCpt' ? 'con duplicados por CPT' : 'sin duplicados') + ')' + (p.cs.at ? ' · actividad hasta ' + new Date(p.cs.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) : '') : 'sin dato: cargá el TMS de Soldati o escribí la cantidad';
   const row = (a, b, cls) => '<tr><td>' + a + '</td><td' + (cls ? ' class="' + cls + '"' : '') + '>' + b + '</td></tr>';
-  return '<section class="hu-dashboard lv-hudash lv-con"><h3>Conectados necesarios para el objetivo</h3>' +
-    '<div class="lv-con-form">' +
+  const gapCls = p.gap == null ? '' : p.gap >= 0 ? 'lv-ok' : 'lv-bad';
+  const big = (l, val, cls) => '<div class="lv-cb ' + (cls || '') + '"><span>' + l + '</span><b>' + val + '</b></div>';
+  return '<section class="lv-con2"><div id="lvConBox" class="lv-conbox"><div class="lv-cb-title">Conectados · objetivo ' + pf.format(c.targetPct) + '% a las ' + c.targetTime + ' · ' + N(c.prod) + ' pza/h</div>' +
+    '<div class="lv-cb-row">' + big('Conectados actuales', N(p.active)) + big('Necesarios', p.need == null ? (p.fc ? '—' : 'Sin proy.') : N(p.need), 'lv-need') + big('Brecha', p.gap == null ? '—' : (p.gap > 0 ? '+' : '') + N(p.gap), gapCls) + '</div>' +
+    '<table class="lv-cb-table">' +
+    row('Objetivo en piezas', p.goal == null ? 'Cargar proyectado' : N(p.goal)) +
+    row('Piezas procesadas (abierto + cerrado)', N(p.processed)) +
+    row('Piezas faltantes para el objetivo', N(p.remaining)) +
+    row('Horas restantes', fmtDuration(p.hours)) +
+    row('Piezas por hora necesarias', p.pph == null ? '—' : N(Math.ceil(p.pph))) +
+    row('Producción real por hora', N(p.realProd)) +
+    row('Capacidad hasta ' + c.targetTime, p.realProd == null ? '—' : N(p.realProd * p.hours)) +
+    '</table></div>' +
+    '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyCon">📋 Copiar imagen</button><span id="lvCopyConMsg" class="muted"></span></div>' +
+    '<details class="lv-con-cfg"' + (live.conOpen ? ' open' : '') + '><summary>Ajustar objetivo, hora, productividad y conectados</summary><div class="lv-con-form">' +
     '<label>Objetivo avance % <input id="lvHuPct" type="number" min="0" max="100" step="0.1" value="' + c.targetPct + '"></label>' +
     '<label>Hora objetivo <input id="lvHuTime" type="time" value="' + c.targetTime + '"></label>' +
     '<label>Prod. objetivo pza/h por persona <input id="lvHuProd" type="number" min="1" step="1" value="' + c.prod + '"></label>' +
     '<label>Conteo conectados <select id="lvHuMode">' + opt('unique', 'Sin duplicados', c.mode !== 'byCpt') + opt('byCpt', 'Con duplicados (por CPT)', c.mode === 'byCpt') + '</select></label>' +
     '<label>Conectados a mano <input id="lvHuManual" type="number" min="0" step="1" value="' + (c.manual || '') + '" placeholder="usar CSV"></label>' +
-    '</div>' +
-    '<div class="lv-con-grid"><div class="hu-status-strip lv-con-strip">' +
-    '<div><span>Conectados</span><b>' + N(p.active) + '</b>' + (p.cs ? '<small>Únicos: ' + N(p.cs.unique) + ' · Por CPT: ' + N(p.cs.byCpt) + '</small>' : '') + '</div>' +
-    '<div><span>Necesarios para ' + pf.format(c.targetPct) + '%</span><b>' + (p.need == null ? (p.fc ? '—' : 'Sin proyectado') : N(p.need)) + '</b></div>' +
-    '<div class="' + (p.gap != null && p.gap >= 0 ? 'gap-good' : 'gap-bad') + '"><span>Brecha</span><b>' + (p.gap == null ? '—' : (p.gap > 0 ? '+' : '') + N(p.gap)) + '</b></div></div>' +
-    '<table class="hu-table op">' +
-    row('objetivo ' + pf.format(c.targetPct) + '% a las ' + c.targetTime, p.goal == null ? 'Cargar proyectado' : N(p.goal)) +
-    row('piezas procesadas (abierto + cerrado, FOS)', N(p.processed)) +
-    row('piezas faltantes para objetivo', N(p.remaining)) +
-    row('hs restantes', fmtDuration(p.hours)) +
-    row('pza x hs necesarias', p.pph == null ? '—' : N(Math.ceil(p.pph))) +
-    row('usuarios HU necesarios', N(p.need), 'hu-need') +
-    row('conectados reales', N(p.active)) +
-    row('brecha', p.gap == null ? '—' : (p.gap > 0 ? '+' : '') + N(p.gap), p.gap == null ? '' : p.gap >= 0 ? 'gap-good-cell' : 'gap-bad-cell') +
-    row('producción real/h', N(p.realProd)) +
-    row('capacidad hasta ' + c.targetTime, p.realProd == null ? '—' : N(p.realProd * p.hours)) +
-    '</table></div><p class="lv-oc-foot">Conectados ' + src + '. Avance de FOS en vivo' + (adj().excludeAir ? ' sin MELI Air' : ' con MELI Air') + '. Estos valores se guardan solo para esta pestaña.</p></section>';
+    '</div></details><p class="lv-oc-foot">Conectados ' + src + (p.cs ? ' · únicos ' + N(p.cs.unique) + ' · por CPT ' + N(p.cs.byCpt) : '') + '. Avance de FOS en vivo' + (adj().excludeAir ? ' sin MELI Air' : ' con MELI Air') + '.</p></section>';
 }
 
 // ---------- Plan vs Real · Vehículos (mismo plan que la pestaña Plan vs Real; real = EasyDocking en vivo) ----------
@@ -977,8 +975,7 @@ function paint() {
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
-    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintVeh() + '</div>' + paintHuControl() + '</div>' +
-    paintConectados() +
+    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintVeh() + '</div><div class="lv-right">' + paintHuControl() + paintConectados() + '</div></div>' +
     paintMlf() +
     paintAudit() +
     (fosSummary() ? '<p class="muted lv-note">Días de CPT sumados en el bipeado: ' + esc(fosSummary().dias.join(' · ')) + '</p>' : '') +
@@ -1004,6 +1001,8 @@ function paint() {
   const ad = $('lvAudDays'); if (ad) ad.onchange = () => { live.audDays = Number(ad.value); setTimeout(paint, 0); };
   const au = $('lvAudUser'); if (au) au.onchange = () => { live.audUserDay = au.value; setTimeout(paint, 0); };
   const ca = $('lvCopyAud'); if (ca) ca.onclick = () => copyElementImage($('lvAud'), $('lvCopyAudMsg'), 'auditoria_plo');
+  const cc = $('lvCopyCon'); if (cc) cc.onclick = () => copyElementImage($('lvConBox'), $('lvCopyConMsg'), 'conectados');
+  const cd = document.querySelector('.lv-con-cfg'); if (cd) cd.ontoggle = () => { live.conOpen = cd.open; };
   const cv = $('lvCopyVeh'); if (cv) cv.onclick = () => copyElementImage($('lvVehBox'), $('lvCopyVehMsg'), 'plan_vs_real_vehiculos');
   const ar = $('lvAudRefresh'); if (ar) ar.onclick = () => gsRefresh();
   const mv = $('lvMlfVer'); if (mv) mv.onchange = () => { live.mlfVer = mv.value; setTimeout(paint, 0); };

@@ -47,7 +47,11 @@ PLAN VS REAL · VEHÍCULOS (CUADRO PARA WHATSAPP)
 - En la pestaña Plan vs Real, arriba de cada site: Plan, Real, Diferencia y % de cada tipo sobre el
   real (Camioneta, Chasis, Semi, Total), con "Copiar imagen". Mismos números que la tabla de abajo.
 - En el monitor en vivo, debajo de las velocidades: el mismo cuadro para Soldati con el real de
-  EasyDocking en vivo. El Control HU quedó un poco más chico para hacerle lugar.
+  EasyDocking en vivo.
+- A la derecha: el Control HU en cuadritos (totales en amarillo, % avance verde o rojo según
+  "Verde desde") y debajo "Conectados" (actuales, necesarios, brecha y el detalle), con su
+  "Copiar imagen". El objetivo, la hora, la productividad y los conectados a mano se ajustan en
+  "Ajustar objetivo, hora, productividad y conectados".
 
 HORA DE FIN DEL INHUB
 - En la pestaña en vivo, "Fin del inhub" (por ejemplo 22:30) define la descarga x hora necesaria y

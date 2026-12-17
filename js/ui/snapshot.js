@@ -76,7 +76,7 @@ function addButton(el) {
   el.dataset.snap = '1';
   if (getComputedStyle(el).position === 'static') el.classList.add('snap-rel');
   const b = document.createElement('button');
-  b.type = 'button'; b.className = 'snap-btn'; b.title = 'Copiar imagen (para WhatsApp o mail)'; b.textContent = '📋 Copiar imagen';
+  b.type = 'button'; b.className = 'snap-btn'; b.title = 'Copiar imagen (para WhatsApp o mail)'; b.textContent = '📋';
   const m = document.createElement('span'); m.className = 'snap-msg';
   b.onclick = ev => { ev.stopPropagation(); copyElementImage(el, m, (el.closest('.view')?.id || 'grafico').replace('view-', '')); };
   el.append(b, m);

@@ -1028,9 +1028,84 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-veh .veh-box{width:100%;box-sizing:border-box}
 .lv-veh .veh-box th,.lv-veh .veh-box td{font-size:clamp(13px,1.15vw,17px);padding:6px 8px;min-width:0}
 .lv-veh .lv-oc-foot{color:#64748b}
-.lv-top>.lv-hudash{zoom:.86}
 .veh-box th,.veh-box td{border:0!important;border-radius:4px}
 .veh-box table{table-layout:fixed;width:100%}
 .veh-box-row .veh-box{width:640px}
 .veh-box td:first-child,.veh-box th:first-child{width:24%}
 .veh-box>.snap-btn{top:auto;bottom:12px;right:14px;opacity:.85}.veh-box>.snap-msg{top:auto;bottom:44px}
+
+/* ---------- Monitor en vivo: Control HU y Conectados en cuadritos (paleta propia: índigo) ---------- */
+.lv-right{display:flex;flex-direction:column;gap:12px;min-width:0}
+.lv-top .lv-hudash{zoom:1;background:#14123a;border-radius:12px;padding:12px;color:#e0e7ff}
+.lv-top .lv-hudash .hu-kpi-panel{gap:8px}
+.lv-top .lv-hudash .hu-summary{border-collapse:separate;border-spacing:4px;width:100%}
+.lv-top .lv-hudash .hu-summary td{background:#26235e;color:#e0e7ff;border:0!important;border-radius:4px;padding:6px 10px;font-size:15px;font-weight:700}
+.lv-top .lv-hudash .hu-summary td:last-child{text-align:right;font-size:18px;color:#fff}
+.lv-top .lv-hudash .hu-summary tr.hu-summary-update td{background:#312e81;text-align:center}
+.lv-top .lv-hudash .hu-summary tr:nth-child(2) td{background:#facc15!important;color:#111827!important;font-weight:900;font-size:17px}
+.lv-top .lv-hudash .hu-summary tr:nth-child(2) td:last-child{font-size:21px}
+.lv-top .lv-hudash .hu-big{border-radius:8px}
+.lv-top .lv-hudash .hu-titlebar{background:#4f46e5;color:#fff;border:0;border-radius:6px;text-align:center;font-weight:800;padding:6px;margin:10px 0 6px}
+.lv-top .lv-hudash h3{color:#c7d2fe;font-size:13px;margin:6px 0 4px}
+.lv-top .lv-hudash .hu-table{border-collapse:separate!important;border-spacing:4px;width:100%;background:transparent}
+.lv-top .lv-hudash .hu-table th{background:#4f46e5!important;color:#fff!important;border:0!important;border-radius:4px;padding:6px 4px;font-size:12px;position:static}
+.lv-top .lv-hudash .hu-table td{background:#26235e!important;color:#fff!important;border:0!important;border-radius:4px;padding:6px 4px;font-size:14px;font-weight:800;text-align:center}
+.lv-top .lv-hudash .hu-table td.hu-pend{color:#fbbf24!important}
+.lv-top .lv-hudash .hu-table td.lv-pct.hu-good{background:#15803d!important;color:#fff!important}
+.lv-top .lv-hudash .hu-table td.lv-pct.hu-bad{background:#b91c1c!important;color:#fff!important}
+.lv-top .lv-hudash .hu-table tr.total td{background:#facc15!important;color:#111827!important;font-size:15px;font-weight:900;border-top:0!important}
+.lv-top .lv-hudash .hu-table tr.total td.lv-pct.hu-good{background:#15803d!important;color:#fff!important}
+.lv-top .lv-hudash .hu-table tr.total td.lv-pct.hu-bad{background:#b91c1c!important;color:#fff!important}
+.lv-top .lv-hudash .hu-table td.lv-livecol{background:#123524!important;border-left:0!important}
+.lv-top .lv-hudash .lv-ubadge{background:transparent;color:inherit;padding:0}
+.lv-top .lv-hudash .lv-oc-foot{color:#a5b4fc}
+.lv-top .lv-hudash .hu-scroll{max-height:none;overflow:visible}
+.lv-con2{text-align:center}
+.lv-conbox{background:#14123a;border-radius:12px;padding:12px;color:#e0e7ff;text-align:left}
+.lv-cb-title{text-align:center;font-weight:800;font-size:16px;color:#fff;padding-bottom:7px;margin-bottom:8px;border-bottom:3px solid #818cf8}
+.lv-cb-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:6px}
+.lv-cb{background:#26235e;border-radius:6px;padding:8px;text-align:center}
+.lv-cb span{display:block;font-size:12px;font-weight:700;color:#c7d2fe}
+.lv-cb b{display:block;font-size:30px;font-weight:900;color:#fff;line-height:1.15}
+.lv-cb.lv-need{background:#facc15}.lv-cb.lv-need span,.lv-cb.lv-need b{color:#111827}
+.lv-cb.lv-ok{background:#15803d}.lv-cb.lv-bad{background:#b91c1c}
+.lv-cb.lv-ok span,.lv-cb.lv-bad span{color:#fff}
+.lv-cb-table{width:100%;border-collapse:separate;border-spacing:4px}
+.lv-cb-table td{background:#26235e;color:#e0e7ff;border:0!important;border-radius:4px;padding:6px 10px;font-size:14px;font-weight:700}
+.lv-cb-table td:last-child{text-align:right;color:#fff;font-weight:900;width:34%}
+.lv-con-cfg{text-align:left;margin-top:6px;font-size:13px}
+.lv-con-cfg summary{cursor:pointer;font-weight:700;color:#334155}
+.lv-con2 .lv-oc-foot{color:#64748b}
+
+/* ---------- Mix voluminoso más compacto ---------- */
+#view-mix #mixView{max-width:980px;margin:0 auto}
+#mixView .kpi b{font-size:21px!important}#mixView .kpi span{font-size:12px!important}#mixView .kpi small{font-size:13px!important}
+#mixView .pie-card{padding:6px 10px;margin:6px 0}
+#mixView .pie-card h3{font-size:15px}
+#mixView .pie-ring{width:120px;height:120px}
+#mixView .pie-ring>div{width:76px;height:76px}
+#mixView .pie-ring strong{font-size:17px}
+#mixView .pie-legend>div{font-size:13px;padding:3px 4px}
+#view-mix #mixView .scroll table th,#view-mix #mixView .scroll table td{font-size:15px!important;padding:3px 10px!important}
+#view-mix #mixView .scroll table th{font-size:13px!important}
+/* ---------- Distribución por tipo de vehículo: más compacta y con todo adentro del cuadro ---------- */
+.vehicle-dist{max-width:980px;margin:16px auto;padding:16px 20px;overflow:hidden}
+.vehicle-dist-heading h3{font-size:18px}
+.vehicle-dist-layout{grid-template-columns:minmax(280px,1fr) minmax(300px,1fr);gap:20px;margin-top:14px}
+.vehicle-dist-chart{max-width:440px;min-height:300px}
+.vehicle-dist-pie{width:min(56%,250px)}
+.vehicle-dist-pie>div{font-size:26px}
+.vehicle-dist-label{font-size:11px;padding:3px 6px}.vehicle-dist-label b{font-size:13px}
+.vehicle-dist-card{padding:10px 14px}
+.vehicle-dist-card-top b{font-size:14px}
+.vehicle-dist-card-top strong{font-size:22px}
+.vehicle-dist-card-stats{margin-top:8px!important;gap:10px!important}
+.vehicle-dist-card-stats span b{font-size:16px}
+.vehicle-dist-cards{gap:8px}
+.lv-veh .veh-box th{font-size:clamp(11px,.95vw,14px)}
+@media(max-width:950px){.vehicle-dist-layout{grid-template-columns:1fr}}
+.vehicle-dist-pie{width:min(48%,230px)}
+.vehicle-dist>.snap-btn{top:auto;bottom:12px;left:16px;right:auto}.vehicle-dist>.snap-msg{top:auto;bottom:44px;left:16px;right:auto}
+.snap-btn{font-size:14px;padding:2px 6px;line-height:1.2;top:4px;right:4px}
+.snap-btn::after{content:' Copiar imagen';font-size:11px;display:none}
+.snap-btn:hover::after{display:inline}
