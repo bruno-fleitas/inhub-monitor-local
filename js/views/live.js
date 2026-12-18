@@ -104,11 +104,12 @@ let excFile = null; // último archivo cargado (para recalcular si cambia la hor
 function adj() {
   const a = lsGet(LS.adjust, {}) || {}, day = opDay(), same = a.day === day;
   return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, huStart: Number.isInteger(a.huStart) ? a.huStart : 0, excludeAir: a.excludeAir !== false, fileMode: ['fuera', 'horario', 'todos'].includes(a.fileMode) ? a.fileMode : 'fuera',
+    huAllDays: a.huAllDays === true, fosSel: same && Array.isArray(a.fosSel) ? a.fosSel : null,
     manual: same ? Math.max(0, Number(a.manual) || 0) : 0, csv: same ? a.csv || null : null };
 }
 function saveAdj(patch) {
   const a = lsGet(LS.adjust, {}) || {}, day = opDay();
-  const base = a.day === day ? a : { startHour: a.startHour, huStart: a.huStart, excludeAir: a.excludeAir, fileMode: a.fileMode };
+  const base = a.day === day ? a : { startHour: a.startHour, huStart: a.huStart, excludeAir: a.excludeAir, fileMode: a.fileMode, huAllDays: a.huAllDays };
   lsSet(LS.adjust, { ...base, ...patch, day });
 }
 const isAirZone = z => /_A$/i.test(String(z || '').trim());
@@ -197,12 +198,19 @@ function saveInhubHist(s) {
 }
 
 // ---------- velocidad real (muestras de bipeados) ----------
-function addSample(bipeados, air) {
+// Cada lectura guarda el bipeado y MELI Air de cada día de reporte (d), así se pueden marcar o desmarcar
+// «Días del FOS» sin perder la velocidad.
+const repTot = r => Number(r.data?.summary?.totalInhub) || 0;
+const repAir = r => sum(r.data?.cpts || [], g => sum(g.details || [], d => isAirZone(d.zone) ? d.totalInhub : 0));
+function addSample() {
+  const all = live.fos?.reports || [], reps = all.filter(r => !r.own); if (!reps.length) return;
+  const bipeados = sum(reps, repTot), air = sum(reps, repAir);
+  const dm = {}; for (const r of all) dm[r.day] = [repTot(r), repAir(r)];
   let s = lsGet(LS.samples, []); const now = Date.now();
   if (!Array.isArray(s)) s = [];
   const last = s[s.length - 1];
   if (last && bipeados < last.b) s = [];           // bajó el total: cambió el día → reinicia
-  s.push({ t: now, b: bipeados, a: air || 0 });
+  s.push({ t: now, b: bipeados, a: air || 0, d: dm });
   s = s.filter(x => now - x.t <= 12 * 3600000);  // 12 h: alcanza para congelar la velocidad pasada la medianoche
   lsSet(LS.samples, s);
 }
@@ -223,7 +231,8 @@ function realSpeedInfo() {
   let base = s[0]; for (const x of s) if (x.t <= target) base = x;
   const hrs = (last.t - base.t) / 3600000;
   if (hrs < 0.25) return null;
-  const v = x => x.b - (adj().excludeAir ? (x.a || 0) : 0);
+  const sel = fosReps().map(r => r.day), noAir = adj().excludeAir;
+  const v = x => x.d ? sum(sel, k => (x.d[k]?.[0] || 0) - (noAir ? (x.d[k]?.[1] || 0) : 0)) : x.b - (noAir ? (x.a || 0) : 0);
   // shipments del archivo bipeados dentro de la ventana medida
   const times = adj().csv?.times || []; let ex = 0;
   if (times.length) { const lo = base.t / 60000, hi = last.t / 60000; for (const t of times) { if (t > hi) break; if (t > lo) ex++; } }
@@ -232,21 +241,28 @@ function realSpeedInfo() {
 function realSpeed() { const r = realSpeedInfo(); return r ? r.speed : null; }
 
 // ---------- datos FOS ----------
+// Días de reporte del FOS que se suman. Por defecto, todos los días siguientes con piezas (un viernes:
+// sábado + domingo + lunes, porque lo que sale el lunes figura en el reporte del lunes). Se pueden
+// marcar a mano para el día operativo, incluido el reporte con fecha del mismo día.
+function fosReps() { const r = live.fos?.reports || [], sel = adj().fosSel; return sel ? r.filter(x => sel.includes(x.day)) : r.filter(x => !x.own); }
+function mainRep() { const r = (live.fos?.reports || []).filter(x => !x.own); return r.find(x => repTot(x) > 0) || r[0] || null; }
+const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const dayLbl = day => DOW[new Date(day + 'T12:00:00').getDay()] + ' ' + day.slice(8, 10) + '/' + day.slice(5, 7);
 function fosSummary() {
-  const reps = live.fos?.reports || []; if (!reps.length) return null;
+  const reps = fosReps(); if (!reps.length) return null;
   const S = k => sum(reps, r => k(r.data?.summary || {}));
-  const main = reps[0].data?.summary || {};
+  const main = (mainRep() || reps[0]).data?.summary || {};
   return {
     meliAir: sum(reps, r => sum(r.data?.cpts || [], g => sum(g.details || [], d => isAirZone(d.zone) ? d.totalInhub : 0))),
     bipeados: S(s => s.totalInhub), procesadas: S(s => s.processed?.value), enHuCerrado: S(s => s.packagesInClosedHu?.value),
     huCargada: S(s => s.huLoaded?.value), avanceHuMain: main.packagesInClosedHu?.percentage, oot: main.oot?.percentage,
-    ootParcial: main.oot?.partialPercentage, rfd: main.rfd?.percentage, dias: reps.map(r => r.day + ' (' + N(r.data?.summary?.totalInhub) + ')')
+    ootParcial: main.oot?.partialPercentage, rfd: main.rfd?.percentage, dias: reps.map(r => dayLbl(r.day) + ' (' + N(r.data?.summary?.totalInhub) + ')')
   };
 }
 function zonas() {
   const out = [];
   const noAir = adj().excludeAir;
-  for (const rep of live.fos?.reports || []) for (const g of rep.data?.cpts || []) for (let d of g.details || []) {
+  for (const rep of fosReps()) for (const g of rep.data?.cpts || []) for (let d of g.details || []) {
     if (noAir && isAirZone(d.zone)) continue;
     const w = d.wave || g.wave || {}, ex = zoneExcl(d.zone) || { inhub: 0, processed: 0, closed: 0 };
     d = { ...d, totalInhub: Math.max(0, (Number(d.totalInhub) || 0) - ex.inhub), processed: Math.max(0, (Number(d.processed) || 0) - ex.processed), totalClosed: Math.max(0, (Number(d.totalClosed) || 0) - ex.closed) };
@@ -359,7 +375,7 @@ const TMS_FIN_EVERY = 5 * 60 * 1000, MLF_EVERY = 150 * 1000, MLF_REV = 30;
 const tmsFresh = () => !!live.tms?.at && Date.now() - live.tms.at < 5 * 60 * 1000;
 function opStartMs() { const st = adj().startHour; return new Date(opDay() + 'T' + String(st).padStart(2, '0') + ':00:00-03:00').getTime(); }
 function zoneCptMap() {
-  const m = new Map(), main = live.fos?.reports?.[0];
+  const m = new Map(), main = mainRep();
   for (const g of main?.data?.cpts || []) for (const d of g.details || [])
     m.set(String(d.zone || '').trim().toUpperCase(), Number(new Date(d.cpt || g.cpt).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ })));
   return m;
@@ -506,7 +522,7 @@ async function refresh() {
   const [fos, ed] = await Promise.all([api().fetchFos(SITE, day), api().fetchEasyDocking(day)]);
   if (fos.ok) {
     live.fos = fos.data; live.fosError = ''; live.fosNeedsLogin = false;
-    const s = fosSummary(); if (s) { addSample(s.bipeados, s.meliAir); saveInhubHist(s); }
+    const s = fosSummary(); if (s) { addSample(); saveInhubHist(s); }
   } else { live.fosError = fos.error; live.fosNeedsLogin = !!fos.needsLogin; }
   if (ed.ok) {
     try {
@@ -644,20 +660,23 @@ async function copySpeedText() {
 // Pend. HU = totalInhub − processed · % Avance = processed / totalInhub · MELI Air = zonas terminadas en _A
 // Se usa el día de CPT principal (el siguiente día de reporte).
 function huRowsFos() {
-  const main = live.fos?.reports?.[0]; if (!main) return null;
+  const main = mainRep(); if (!main) return null;
   const byCpt = new Map(), air = { etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 };
-  for (const g of main.data?.cpts || []) for (const d of g.details || []) {
+  const reps = adj().huAllDays ? [main, ...fosReps().filter(r => r !== main)] : [main];
+  reps.forEach((rep, ri) => { for (const g of rep.data?.cpts || []) for (const d of g.details || []) {
     const ex = zoneExcl(d.zone) || { inhub: 0, processed: 0, closed: 0 };
     const et = Math.max(0, (Number(d.totalInhub) || 0) - ex.inhub), pr = Math.min(et, Math.max(0, (Number(d.processed) || 0) - ex.processed)), ce = Math.min(pr, Math.max(0, (Number(d.totalClosed) || 0) - ex.closed));
     const x = { etiquetado: et, abierto: Math.max(0, pr - ce), cerrado: ce, pendiente: Math.max(0, et - pr) };
     const target = /_A$/i.test(String(d.zone || '').trim()) ? air : (() => {
       const h = Number(new Date(d.cpt || g.cpt).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ }));
-      if (!byCpt.has(h)) byCpt.set(h, { cpt: h, etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 });
-      return byCpt.get(h);
+      // los CPT de los días siguientes (p. ej. el lunes, sumado un viernes) van en filas aparte: «lun 00»
+      const key = ri + ':' + h, label = ri === 0 ? h : DOW[new Date(rep.day + 'T12:00:00').getDay()] + ' ' + String(h).padStart(2, '0');
+      if (!byCpt.has(key)) byCpt.set(key, { cpt: label, ord: ri * 100 + h, etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 });
+      return byCpt.get(key);
     })();
     for (const k in x) target[k] += x[k];
-  }
-  const rows = [...byCpt.values()].sort((a, b) => a.cpt - b.cpt);
+  } });
+  const rows = [...byCpt.values()].sort((a, b) => a.ord - b.ord);
   const tot = rows.reduce((a, r) => { for (const k of ['etiquetado', 'abierto', 'cerrado', 'pendiente']) a[k] += r[k]; return a; }, { etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 });
   return { rows, tot, air, day: main.day };
 }
@@ -714,26 +733,27 @@ function huCanvas() {
   // % avance verde o rojo según «Verde desde»). No lleva la columna «En vivo (TMS)».
   const v = huViewData(); if (!v) return null;
   const sc = 2, W = 1100, M = 18, G = 5, rh = 44, sh = 50, t = v.tot, a = v.air, P2 = x => pf.format(x) + '%', uN = x => x == null ? '—' : nf.format(x);
-  const BG = '#14123a', CELL = '#26235e', HEAD = '#4f46e5', YEL = '#facc15', OK = '#15803d', BAD = '#b91c1c', SW = 720;
+  // paleta del tablero OCASA: negro, bordes celestes, encabezados grises, filas alternadas negro / azul
+  const BG = '#000000', CELL = '#0d0d0d', ALT = '#1f2b3d', ALTT = '#6fa8dc', HEAD = '#d9d9d9', CYAN = '#00e5ff', YEL = '#ffd400', OK = '#00b050', BAD = '#ff5050', AIR = '#7030a0', SW = 720;
   const rows = v.rows.length + 2, H = M + 5 * (sh + G) + 16 + (v.showAir ? 2 * (rh + G) + 34 : 0) + 56 + 26 + rows * (rh + G) + 20;
   const c = document.createElement('canvas'); c.width = W * sc; c.height = H * sc;
   const g = c.getContext('2d'); g.scale(sc, sc); g.textBaseline = 'middle';
   const good = x => v.av(x) >= v.obj;
   g.fillStyle = BG; g.fillRect(0, 0, W, H);
   const txt = (s, x, y, o = {}) => { g.font = (o.bold === false ? '' : 'bold ') + (o.size || 18) + 'px Arial'; g.fillStyle = o.color || '#fff'; g.textAlign = o.align || 'center'; g.fillText(s, x, y); };
-  const box = (x, y, w, h, bg) => { g.fillStyle = bg; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, 5); else g.rect(x, y, w, h); g.fill(); };
+  const box = (x, y, w, h, bg, line) => { g.fillStyle = bg; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, 4); else g.rect(x, y, w, h); g.fill(); if (line) { g.strokeStyle = line; g.lineWidth = 2; g.stroke(); } };
   // resumen
   let y = M;
-  box(M, y, SW, sh, '#312e81'); txt('Última actualización', M + SW / 2 - 70, y + sh / 2, { size: 21 }); txt(v.upd, M + SW - 18, y + sh / 2, { size: 26, color: YEL, align: 'right' }); y += sh + G;
+  box(M, y, SW, sh, CELL, CYAN); txt('Última actualización', M + SW / 2 - 70, y + sh / 2, { size: 21 }); txt(v.upd, M + SW - 18, y + sh / 2, { size: 26, color: CYAN, align: 'right' }); y += sh + G;
   const lw = SW * 0.62, vw = SW - lw - G;
   [['TOTAL Piezas', t.etiquetado, true], ['Piezas con HU Abierto', t.abierto], ['Piezas HU Cerrado', t.cerrado], ['Piezas Pendientes de HU', t.pendiente]].forEach(([l, n, main]) => {
-    box(M, y, lw, sh, main ? YEL : CELL); box(M + lw + G, y, vw, sh, main ? YEL : CELL);
-    txt(l, M + lw / 2, y + sh / 2, { size: main ? 23 : 20, color: main ? '#111827' : '#e0e7ff' });
-    txt(nf.format(n), M + SW - 18, y + sh / 2, { size: main ? 32 : 27, align: 'right', color: main ? '#111827' : '#fff' });
+    box(M, y, lw, sh, CELL, CYAN); box(M + lw + G, y, vw, sh, CELL, CYAN);
+    txt(l, M + lw / 2, y + sh / 2, { size: main ? 23 : 20, color: main ? YEL : '#fff' });
+    txt(nf.format(n), M + SW - 18, y + sh / 2, { size: main ? 32 : 27, align: 'right', color: main ? YEL : '#fff' });
     y += sh + G;
   });
   const bx = M + SW + 12, bw = W - M - bx, bh = 5 * sh + 4 * G;
-  box(bx, M, bw, bh, good(t) ? OK : BAD);
+  box(bx, M, bw, bh, good(t) ? OK : BAD, CYAN);
   txt('% Avance', bx + bw / 2, M + 38, { size: 21, color: '#fff' });
   txt(P2(v.av(t)), bx + bw / 2, M + bh / 2 + 12, { size: 58, color: '#fff' });
   y = M + bh + 16;
@@ -744,23 +764,23 @@ function huCanvas() {
       let x = sx;
       cells.forEach((cell, i) => {
         const pctCell = cell && typeof cell === 'object';
-        box(x, ry, ws[i], rh, pctCell ? (cell.ok ? OK : BAD) : st.bg);
-        txt(pctCell ? cell.t : String(cell ?? ''), x + ws[i] / 2, ry + rh / 2, { size: st.size || 19, color: pctCell ? '#fff' : (st.colColor && st.colColor[i]) || st.color });
+        box(x, ry, ws[i], rh, pctCell ? (cell.ok ? OK : BAD) : st.bg, st.line);
+        txt(pctCell ? cell.t : String(cell ?? ''), x + ws[i] / 2, ry + rh / 2, { size: st.size || 19, color: pctCell ? '#fff' : st.color });
         x += ws[i] + G;
       });
     };
-    row(cols.map(c => c[0]), yy, { bg: HEAD, color: '#fff', size: 16 }); yy += rh + G;
-    data.forEach(d => { row(d.cells, yy, d.total ? { bg: YEL, color: '#111827', size: 22 } : { bg: CELL, color: '#fff', colColor: { 4: '#fbbf24' } }); yy += rh + G; });
+    row(cols.map(c => c[0]), yy, { bg: HEAD, color: '#000', size: 16 }); yy += rh + G;
+    data.forEach((d, i) => { row(d.cells, yy, d.total ? { bg: CELL, color: YEL, size: 22, line: YEL } : d.air ? { bg: AIR, color: '#fff' } : i % 2 ? { bg: ALT, color: ALTT } : { bg: CELL, color: '#fff' }); yy += rh + G; });
     return yy;
   };
   const pctOf = x => ({ t: P2(v.av(x)), ok: good(x) });
   if (v.showAir) {
-    txt('Armado de HU · MELI Air', W / 2, y + 10, { size: 18, color: '#c7d2fe' }); y += 26;
+    txt('Armado de HU · MELI Air', W / 2, y + 10, { size: 18, color: '#ffe699' }); y += 26;
     y = table([['CPT', 100], ['Etiquetado', 145], ['HU-Abierto', 145], ['HU-Cerrado', 145], ['Pend. HU', 130], ['% Avance', 155], ['Users activos', 145]],
-      [{ cells: ['00:00', nf.format(a.etiquetado), nf.format(a.abierto), nf.format(a.cerrado), nf.format(a.pendiente), pctOf(a), uN(v.u ? v.u.air : null)] }], y) + 8;
+      [{ air: true, cells: ['00:00', nf.format(a.etiquetado), nf.format(a.abierto), nf.format(a.cerrado), nf.format(a.pendiente), pctOf(a), uN(v.u ? v.u.air : null)] }], y) + 8;
   }
-  box(M, y, W - 2 * M, 42, HEAD); txt('CONTROL - CPT / XD', W / 2, y + 21, { size: 20 }); y += 56;
-  txt('Armado de HU · General (sin MELI Air)', M, y, { size: 17, align: 'left', color: '#c7d2fe' }); y += 20;
+  box(M, y, W - 2 * M, 42, CELL, '#555'); txt('CONTROL - CPT / XD', W / 2, y + 21, { size: 20 }); y += 56;
+  txt('Armado de HU · General (sin MELI Air)', W / 2, y, { size: 18, color: '#ffe699' }); y += 20;
   table([['CPT', 88], ['Etiquetado', 140], ['HU-Abierto', 135], ['HU-Cerrado', 135], ['Pend. HU', 120], ['% Avance', 145], ['% Share', 115], ['Users activos', 135]],
     [...v.rows.map(x => ({ cells: [String(x.cpt), nf.format(x.etiquetado), nf.format(x.abierto), nf.format(x.cerrado), nf.format(x.pendiente), pctOf(x), P2(pct(x.etiquetado, t.etiquetado)), uN(v.users(x.cpt))] })),
      { total: true, cells: ['Total', nf.format(t.etiquetado), nf.format(t.abierto), nf.format(t.cerrado), nf.format(t.pendiente), pctOf(t), '100,00%', uN(v.totalUsers)] }], y);
@@ -968,6 +988,12 @@ function paint() {
   const bt = $('lvExcTms'); if (bt) { const f = tmsFile(); bt.textContent = f ? 'Usar el TMS de Resumen (' + f.name + ')' : 'Usar el TMS de Resumen'; bt.disabled = !f; }
   autoTmsResumen();
   const mi = $('lvExcN'); if (mi && document.activeElement !== mi) mi.value = adj().manual || '';
+  const fd = $('lvFosDays');
+  if (fd && !fd.contains(document.activeElement)) {
+    const reps = live.fos?.reports || [], on = new Set(fosReps().map(r => r.day));
+    fd.innerHTML = reps.length ? '<b>Días del FOS:</b> ' + reps.map(r => '<label class="lv-check" title="' + (r.own ? 'Reporte con fecha del mismo día operativo: normalmente es el inhub del día anterior' : 'Reporte del FOS de ese día') + '"><input type="checkbox" data-fosday="' + r.day + '"' + (on.has(r.day) ? ' checked' : '') + '> ' + dayLbl(r.day) + ' · ' + N(repTot(r)) + (r.own ? ' (del día)' : '') + '</label>').join('') + (adj().fosSel ? ' <button type="button" class="smallbtn ghost" id="lvFosAuto">Automático</button>' : '') : '';
+    const fa = $('lvFosAuto'); if (fa) fa.onclick = () => { saveAdj({ fosSel: null }); paint(); };
+  }
   const pi = projInfo(), fi = $('lvFc'), fs = $('lvFcSrc');
   if (fi && document.activeElement !== fi) { fi.value = pi.manual ? pi.v : ''; fi.placeholder = pi.v ? nf.format(pi.v) : 'paquetes'; }
   if (fs) fs.textContent = pi.v ? (pi.manual ? 'escrito a mano (borralo para volver al automático)' : 'automático: ' + pi.src) : 'sin proyectado: conectá Google o escribilo';
@@ -978,7 +1004,7 @@ function paint() {
     '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintVeh() + '</div><div class="lv-right">' + paintHuControl() + paintConectados() + '</div></div>' +
     paintMlf() +
     paintAudit() +
-    (fosSummary() ? '<p class="muted lv-note">Días de CPT sumados en el bipeado: ' + esc(fosSummary().dias.join(' · ')) + '</p>' : '') +
+    (fosSummary() ? '<p class="muted lv-note">Días de reporte del FOS sumados en el bipeado y la velocidad: ' + esc(fosSummary().dias.join(' + ')) + (adj().fosSel ? ' (elegidos a mano)' : ' (automático)') + '</p>' : '') +
     '<article class="card"><h2>Descargas en vivo · EasyDocking</h2>' + paintDescargas() + '</article>' +
     '<article class="card"><h2>Detalle por CPT, ola y zona · shipments pendientes</h2>' + paintHu() + '</article>' +
     '<article class="card"><h2>En vivo vs CSV cargado</h2>' + paintComparacion() + '</article>';
@@ -1035,6 +1061,8 @@ export function liveView() {
     '<label>Armado de HU desde <select id="lvHuStart" title="Lo ingresado entre esta hora y el inicio del inhub se resta del bipeado pero sigue contando en el Control HU">' + Array.from({ length: 13 }, (_, h) => '<option value="' + h + '"' + (h === adj().huStart ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('') + '</select></label>' +
     '<label>Inicio del inhub <select id="lvStart">' + Array.from({ length: 13 }, (_, h) => '<option value="' + h + '"' + (h === adj().startHour ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('') + '</select></label>' +
     '<label class="lv-check"><input id="lvAir" type="checkbox"' + (adj().excludeAir ? ' checked' : '') + '> Excluir MELI Air</label>' +
+    '<span class="lv-fosdays" id="lvFosDays"></span>' +
+    '<label class="lv-check" title="Agrega los CPT del lunes (u otro día siguiente) como filas aparte en el Control HU"><input id="lvHuAll" type="checkbox"' + (adj().huAllDays ? ' checked' : '') + '> Control HU con los días siguientes</label>' +
     '<label>Excluir cantidad <input id="lvExcN" type="number" min="0" step="1" placeholder="piezas"></label>' +
     '<label>Archivo <select id="lvExcMode">' + [['fuera', 'Excluir fuera del horario + días anteriores (earlies)'], ['horario', 'Excluir solo fuera del horario (no los días anteriores)'], ['todos', 'Excluir todos los shipments']].map(([v, l]) => '<option value="' + v + '"' + (adj().fileMode === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     '<label class="lv-file">Excluir por archivo <input id="lvExcFile" type="file" accept=".csv,.txt,.xlsx,.xls"></label>' +
@@ -1056,6 +1084,12 @@ export function liveView() {
   $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); if (excFile && adj().csv && adj().csv.mode !== 'todos') procesarExclusion(excFile); else { paint(); refresh(); } };
   $('lvExcMode').onchange = e => { saveAdj({ fileMode: e.target.value }); if (excFile) procesarExclusion(excFile); else paint(); };
   $('lvAir').onchange = e => { saveAdj({ excludeAir: e.target.checked }); live.expanded.clear(); paint(); };
+  $('lvFosDays').onchange = e => {
+    if (!e.target.matches('input[data-fosday]')) return;
+    const sel = [...document.querySelectorAll('#lvFosDays input[data-fosday]:checked')].map(x => x.dataset.fosday);
+    saveAdj({ fosSel: sel }); live.expanded.clear(); paint();
+  };
+  $('lvHuAll').onchange = e => { saveAdj({ huAllDays: e.target.checked }); paint(); };
   $('lvExcN').onchange = e => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); saveAdj({ manual: n }); paint(); };
   $('lvExcFile').onchange = e => { const f = e.target.files?.[0]; if (f) procesarExclusion(f); e.target.value = ''; };
   $('lvExcClear').onclick = () => { if (!confirm('¿Quitar la cantidad manual y el archivo de exclusión de este día operativo?')) return; excFile = null; live.autoTms = tmsKey(); saveAdj({ manual: 0, csv: null }); paint(); };

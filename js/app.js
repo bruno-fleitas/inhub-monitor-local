@@ -23,7 +23,7 @@ import { dockDashboard } from './views/docks.js?v=20261117-docks-detail-2';
 import { planVsReal } from './views/planVsReal.js?v=20261217-veh-box-2';
 import { huGoalView } from './views/huGoal.js';
 import { masterUI } from './views/config.js';
-import { liveView, initLive } from './views/live.js?v=live-10';
+import { liveView, initLive } from './views/live.js?v=live-11';
 import { initGoogleSheets, volumes as gsVolumes } from './core/gsheets.js';
 import { initSnapshots } from './ui/snapshot.js';
 import { monitorEvento } from './views/monitor.js?v=20261209-event-bigger-sb-1';

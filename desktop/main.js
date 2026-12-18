@@ -161,15 +161,19 @@ const validDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const dayToDate = v => { const [y, m, d] = v.split('-').map(Number); return new Date(y, m - 1, d, 12, 0, 0); };
 async function fetchFosReports(site, opDay) {
   const facility = (SITES[site] || SITES.soldati).facility;
-  const reports = []; let d = validDay(opDay) ? dayToDate(opDay) : new Date();
+  const base = validDay(opDay) ? dayToDate(opDay) : new Date();
+  const reports = [];
+  // Reporte con fecha del mismo día operativo (por si se quiere sumar, p. ej. los viernes). No corta si falla.
+  try { reports.push({ day: isoDay(base), data: await fosGet(reportUrl(facility, isoDay(base))), own: true }); } catch (e) { /* opcional */ }
+  // Días siguientes: el primero siempre; después, mientras tengan piezas. Sábado y domingo vacíos no cortan,
+  // así un viernes llega hasta el lunes (sábado + domingo + lunes).
+  const d = new Date(base);
   for (let i = 0; i < 7; i++) {
-    d = nextReportDate(d);
-    const day = isoDay(d);
-    const data = await fosGet(reportUrl(facility, day));
+    d.setDate(d.getDate() + 1);
+    const day = isoDay(d), data = await fosGet(reportUrl(facility, day));
     const total = Number(data?.summary?.totalInhub) || 0;
-    if (!total && i > 0) break;
-    reports.push({ day, data });
-    if (!total) break;
+    if (total || i === 0) reports.push({ day, data });
+    if (!total && i > 0 && d.getDay() !== 0 && d.getDay() !== 6) break;
   }
   return { facility, fetchedAt: Date.now(), reports };
 }
