@@ -46,6 +46,8 @@ MEDIDAS (BACK OFFICE)
 PLAN VS REAL · VEHÍCULOS (CUADRO PARA WHATSAPP)
 - En la pestaña Plan vs Real, arriba de cada site: Plan, Real, Diferencia y % de cada tipo sobre el
   real (Camioneta, Chasis, Semi, Total), con "Copiar imagen". Mismos números que la tabla de abajo.
+- El "Real automático" sale de Arribos o Registros si los cargaste; si no, de EasyDocking en vivo
+  (Soldati, con EasyDocking conectado en el monitor en vivo). Se actualiza cada minuto.
 - En el monitor en vivo, debajo de las velocidades: el mismo cuadro para Soldati con el real de
   EasyDocking en vivo.
 - A la derecha: el Control HU en cuadritos (totales en amarillo, % avance verde o rojo según

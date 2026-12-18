@@ -20,10 +20,10 @@ import { jornales, runJ, setRenderAll as setJorRenderAll } from './views/jornale
 import { mail, bindMailCopy } from './views/mail.js';
 import { reportPreview, doPpt, exportCsv } from './views/report.js';
 import { dockDashboard } from './views/docks.js?v=20261117-docks-detail-2';
-import { planVsReal } from './views/planVsReal.js?v=20261217-veh-box-1';
+import { planVsReal } from './views/planVsReal.js?v=20261217-veh-box-2';
 import { huGoalView } from './views/huGoal.js';
 import { masterUI } from './views/config.js';
-import { liveView, initLive } from './views/live.js?v=live-9';
+import { liveView, initLive } from './views/live.js?v=live-10';
 import { initGoogleSheets, volumes as gsVolumes } from './core/gsheets.js';
 import { initSnapshots } from './ui/snapshot.js';
 import { monitorEvento } from './views/monitor.js?v=20261209-event-bigger-sb-1';
@@ -160,4 +160,5 @@ function applyVolumes() {
   }
   return changed;
 }
+window.addEventListener('live:ed-update', () => { const a = document.activeElement; if (a && a.closest && a.closest('#planView') && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return; planVsReal(); });
 window.addEventListener('gsheets:update', () => { if (applyVolumes()) renderAll(); else planVsReal(); });

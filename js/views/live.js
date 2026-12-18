@@ -515,6 +515,9 @@ async function refresh() {
       const file = new File([u8], 'easydocking_' + ed.data.date + '.xls');
       const result = await onceWorker(REG_URL, { type: 'PROCESS_REGISTROS', file, day: ed.data.date });
       live.ed = { ...result, date: ed.data.date, fetchedAt: ed.data.fetchedAt }; live.edError = ''; live.edNeedsLogin = false;
+      // lo mismo alimenta el «Real automático» de Plan vs Real · Vehículos cuando no hay Arribos/Registros cargados
+      state.sites[SITE].liveEd = { vehiclesByHour: result.vehiclesByHour, date: ed.data.date, fetchedAt: ed.data.fetchedAt || Date.now() };
+      window.dispatchEvent(new CustomEvent('live:ed-update'));
     } catch (e) { live.edError = 'No se pudo procesar el Excel de EasyDocking: ' + e.message; }
   } else { live.edError = ed.error; live.edNeedsLogin = !!ed.needsLogin; }
   live.lastRun = new Date(); live.busy = false;
@@ -707,63 +710,60 @@ function paintHuControl() {
 // Imagen del Control HU (mismo contenido que el panel), pensada para leerse en WhatsApp:
 // letras grandes y los totales resaltados en amarillo.
 function huCanvas() {
+  // Imagen del Control HU con el mismo formato que la pantalla (cuadritos violeta, totales en amarillo,
+  // % avance verde o rojo según «Verde desde»). No lleva la columna «En vivo (TMS)».
   const v = huViewData(); if (!v) return null;
-  const sc = 2, W = 1100, M = 20, rh = 44, sh = 50, t = v.tot, a = v.air, P2 = x => pf.format(x) + '%', uN = x => x == null ? '—' : nf.format(x);
-  const YEL = '#facc15', SW = 720;
-  const rows = v.rows.length + 2, H = M + sh + 4 * sh + 18 + (v.showAir ? 2 * rh + 40 : 0) + 56 + 24 + rows * rh + 24;
+  const sc = 2, W = 1100, M = 18, G = 5, rh = 44, sh = 50, t = v.tot, a = v.air, P2 = x => pf.format(x) + '%', uN = x => x == null ? '—' : nf.format(x);
+  const BG = '#14123a', CELL = '#26235e', HEAD = '#4f46e5', YEL = '#facc15', OK = '#15803d', BAD = '#b91c1c', SW = 720;
+  const rows = v.rows.length + 2, H = M + 5 * (sh + G) + 16 + (v.showAir ? 2 * (rh + G) + 34 : 0) + 56 + 26 + rows * (rh + G) + 20;
   const c = document.createElement('canvas'); c.width = W * sc; c.height = H * sc;
   const g = c.getContext('2d'); g.scale(sc, sc); g.textBaseline = 'middle';
   const good = x => v.av(x) >= v.obj;
-  g.fillStyle = '#0b1220'; g.fillRect(0, 0, W, H);
-  const txt = (s, x, y, o = {}) => { g.font = (o.bold === false ? '' : 'bold ') + (o.size || 18) + 'px Arial'; g.fillStyle = o.color || '#e5e7eb'; g.textAlign = o.align || 'center'; g.fillText(s, x, y); };
-  const box = (x, y, w, h, bg, line) => { g.fillStyle = bg; g.fillRect(x, y, w, h); g.strokeStyle = line || '#334155'; g.lineWidth = 1; g.strokeRect(x, y, w, h); };
-  // encabezado y resumen
-  box(M, M, SW, sh, '#111a2e');
-  txt('Última actualización', M + 260, M + sh / 2, { size: 21 }); txt(v.upd, M + SW - 20, M + sh / 2, { size: 28, color: YEL, align: 'right' });
-  const sum = [['TOTAL Piezas', t.etiquetado, true], ['Piezas con HU Abierto', t.abierto], ['Piezas HU Cerrado', t.cerrado], ['Piezas Pendientes de HU', t.pendiente]];
-  sum.forEach(([l, n, main], i) => {
-    const y = M + sh + i * sh; box(M, y, SW, sh, main ? '#3a2f05' : '#111a2e', main ? YEL : '#334155');
-    txt(l, M + 20, y + sh / 2, { size: main ? 24 : 21, align: 'left', color: main ? YEL : '#e5e7eb' });
-    txt(nf.format(n), M + SW - 20, y + sh / 2, { size: main ? 34 : 28, align: 'right', color: YEL });
+  g.fillStyle = BG; g.fillRect(0, 0, W, H);
+  const txt = (s, x, y, o = {}) => { g.font = (o.bold === false ? '' : 'bold ') + (o.size || 18) + 'px Arial'; g.fillStyle = o.color || '#fff'; g.textAlign = o.align || 'center'; g.fillText(s, x, y); };
+  const box = (x, y, w, h, bg) => { g.fillStyle = bg; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, 5); else g.rect(x, y, w, h); g.fill(); };
+  // resumen
+  let y = M;
+  box(M, y, SW, sh, '#312e81'); txt('Última actualización', M + SW / 2 - 70, y + sh / 2, { size: 21 }); txt(v.upd, M + SW - 18, y + sh / 2, { size: 26, color: YEL, align: 'right' }); y += sh + G;
+  const lw = SW * 0.62, vw = SW - lw - G;
+  [['TOTAL Piezas', t.etiquetado, true], ['Piezas con HU Abierto', t.abierto], ['Piezas HU Cerrado', t.cerrado], ['Piezas Pendientes de HU', t.pendiente]].forEach(([l, n, main]) => {
+    box(M, y, lw, sh, main ? YEL : CELL); box(M + lw + G, y, vw, sh, main ? YEL : CELL);
+    txt(l, M + lw / 2, y + sh / 2, { size: main ? 23 : 20, color: main ? '#111827' : '#e0e7ff' });
+    txt(nf.format(n), M + SW - 18, y + sh / 2, { size: main ? 32 : 27, align: 'right', color: main ? '#111827' : '#fff' });
+    y += sh + G;
   });
-  const bx = M + SW + 12, bw = W - M - bx, bh = 5 * sh;
-  box(bx, M, bw, bh, good(t) ? '#123524' : '#3b1d24', good(t) ? '#4ade80' : '#f87171');
-  txt('% Avance', bx + bw / 2, M + 40, { size: 20, color: '#cbd5e1' });
-  txt(P2(v.av(t)), bx + bw / 2, M + bh / 2 + 12, { size: 60, color: good(t) ? '#4ade80' : '#f87171' });
-  let y = M + bh + 18;
-  // tabla genérica
+  const bx = M + SW + 12, bw = W - M - bx, bh = 5 * sh + 4 * G;
+  box(bx, M, bw, bh, good(t) ? OK : BAD);
+  txt('% Avance', bx + bw / 2, M + 38, { size: 21, color: '#fff' });
+  txt(P2(v.av(t)), bx + bw / 2, M + bh / 2 + 12, { size: 58, color: '#fff' });
+  y = M + bh + 16;
+  // tabla en cuadritos
   const table = (cols, data, yy) => {
-    const ws = cols.map(c => c[1]), tw = ws.reduce((p, q) => p + q, 0), sx = (W - tw) / 2;
+    const ws = cols.map(c => c[1]), tw = ws.reduce((p, q) => p + q, 0) + G * (ws.length - 1), sx = (W - tw) / 2;
     const row = (cells, ry, st) => {
       let x = sx;
       cells.forEach((cell, i) => {
-        box(x, ry, ws[i], rh, st.bg, st.line || '#1f2a44');
-        if (cell && typeof cell === 'object') {
-          const pw = Math.min(ws[i] - 14, 126); g.fillStyle = cell.ok ? '#14532d' : '#4c1d24'; g.beginPath(); g.roundRect ? g.roundRect(x + (ws[i] - pw) / 2, ry + 6, pw, rh - 12, 12) : g.rect(x + (ws[i] - pw) / 2, ry + 6, pw, rh - 12); g.fill();
-          txt(cell.t, x + ws[i] / 2, ry + rh / 2, { size: 19, color: cell.ok ? '#4ade80' : '#f87171' });
-        } else txt(String(cell ?? ''), x + ws[i] / 2, ry + rh / 2, { size: st.size || 19, color: (st.colColor && st.colColor[i]) || st.color });
-        x += ws[i];
+        const pctCell = cell && typeof cell === 'object';
+        box(x, ry, ws[i], rh, pctCell ? (cell.ok ? OK : BAD) : st.bg);
+        txt(pctCell ? cell.t : String(cell ?? ''), x + ws[i] / 2, ry + rh / 2, { size: st.size || 19, color: pctCell ? '#fff' : (st.colColor && st.colColor[i]) || st.color });
+        x += ws[i] + G;
       });
     };
-    row(cols.map(c => c[0]), yy, { bg: '#1e293b', color: '#cbd5e1', size: 16 }); yy += rh;
-    data.forEach((d, i) => {
-      row(d.cells, yy, d.total ? { bg: '#3a2f05', line: YEL, color: YEL, size: 23 } : { bg: i % 2 ? '#111a2e' : '#0f1729', color: '#f1f5f9', colColor: { 4: '#fbbf24' } });
-      yy += rh;
-    });
+    row(cols.map(c => c[0]), yy, { bg: HEAD, color: '#fff', size: 16 }); yy += rh + G;
+    data.forEach(d => { row(d.cells, yy, d.total ? { bg: YEL, color: '#111827', size: 22 } : { bg: CELL, color: '#fff', colColor: { 4: '#fbbf24' } }); yy += rh + G; });
     return yy;
   };
-  const pillOf = x => ({ t: P2(v.av(x)), ok: good(x) });
+  const pctOf = x => ({ t: P2(v.av(x)), ok: good(x) });
   if (v.showAir) {
-    txt('Armado de HU · MELI Air', W / 2, y + 12, { size: 19 }); y += 28;
-    y = table([['CPT', 100], ['Etiquetado', 150], ['HU-Abierto', 150], ['HU-Cerrado', 150], ['Pend. HU', 135], ['% Avance', 160], ['Users activos', 150]],
-      [{ cells: ['00:00', nf.format(a.etiquetado), nf.format(a.abierto), nf.format(a.cerrado), nf.format(a.pendiente), pillOf(a), uN(v.u ? v.u.air : null)] }], y) + 12;
+    txt('Armado de HU · MELI Air', W / 2, y + 10, { size: 18, color: '#c7d2fe' }); y += 26;
+    y = table([['CPT', 100], ['Etiquetado', 145], ['HU-Abierto', 145], ['HU-Cerrado', 145], ['Pend. HU', 130], ['% Avance', 155], ['Users activos', 145]],
+      [{ cells: ['00:00', nf.format(a.etiquetado), nf.format(a.abierto), nf.format(a.cerrado), nf.format(a.pendiente), pctOf(a), uN(v.u ? v.u.air : null)] }], y) + 8;
   }
-  box(M, y, W - 2 * M, 42, '#111a2e'); g.fillStyle = '#3b82f6'; g.fillRect(M, y, 6, 42);
-  txt('CONTROL - CPT / XD', W / 2, y + 21, { size: 20 }); y += 56;
-  txt('Armado de HU · General (sin MELI Air)', M, y, { size: 17, align: 'left', color: '#cbd5e1' }); y += 18;
-  table([['CPT', 90], ['Etiquetado', 145], ['HU-Abierto', 140], ['HU-Cerrado', 140], ['Pend. HU', 125], ['% Avance', 150], ['% Share', 120], ['Users activos', 140]],
-    [...v.rows.map(x => ({ cells: [String(x.cpt), nf.format(x.etiquetado), nf.format(x.abierto), nf.format(x.cerrado), nf.format(x.pendiente), pillOf(x), P2(pct(x.etiquetado, t.etiquetado)), uN(v.users(x.cpt))] })),
-     { total: true, cells: ['Total', nf.format(t.etiquetado), nf.format(t.abierto), nf.format(t.cerrado), nf.format(t.pendiente), P2(v.av(t)), '100,00%', uN(v.totalUsers)] }], y);
+  box(M, y, W - 2 * M, 42, HEAD); txt('CONTROL - CPT / XD', W / 2, y + 21, { size: 20 }); y += 56;
+  txt('Armado de HU · General (sin MELI Air)', M, y, { size: 17, align: 'left', color: '#c7d2fe' }); y += 20;
+  table([['CPT', 88], ['Etiquetado', 140], ['HU-Abierto', 135], ['HU-Cerrado', 135], ['Pend. HU', 120], ['% Avance', 145], ['% Share', 115], ['Users activos', 135]],
+    [...v.rows.map(x => ({ cells: [String(x.cpt), nf.format(x.etiquetado), nf.format(x.abierto), nf.format(x.cerrado), nf.format(x.pendiente), pctOf(x), P2(pct(x.etiquetado, t.etiquetado)), uN(v.users(x.cpt))] })),
+     { total: true, cells: ['Total', nf.format(t.etiquetado), nf.format(t.abierto), nf.format(t.cerrado), nf.format(t.pendiente), pctOf(t), '100,00%', uN(v.totalUsers)] }], y);
   return c;
 }
 const copyHuImage = () => { const c = huCanvas(); if (c) copyCanvas(c, 'lvCopyHuMsg', 'control_hu'); };
