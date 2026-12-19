@@ -37,7 +37,8 @@ const LS = {
   target: 'live_target_' + SITE,     // hora de fin del inhub (velocidad necesaria)
   hist: 'live_inhub_hist_' + SITE,   // inhub neto por día operativo (para % auditado)
   mlf: 'live_mlf_' + SITE,           // ocupación MLF leída por HU { hu: [porcentaje, leído_ms] }
-  dims: 'live_bo_dims'               // medidas del back office { shipment: [largo, ancho, alto, peso_g] }
+  dims: 'live_bo_dims',              // medidas del back office { shipment: [largo, ancho, alto, peso_g] }
+  cmp: 'live_cmp_' + SITE            // bitácora FOS vs TMS por día operativo { día: [filas] }
 };
 const EXC_URL = './workers/exclusion.worker.js?v=live-4';
 
@@ -962,6 +963,50 @@ function paintHu() {
     '<tr class="lv-total"><td colspan="2">TOTAL</td><td>' + N(T('piezas')) + '</td><td>' + N(T('procesadas')) + '</td><td>' + N(T('enHuCerrado')) + '</td><td>' + N(T('pendHu')) + '</td><td>' + P(pct(T('enHuCerrado'), T('piezas'))) + '</td><td>' + P(pct(sum(F, f => f.oot * f.piezas / 100), T('piezas'))) + '</td><td>' + N(T('listos')) + '</td><td>' + N(T('husAbiertas')) + '</td><td>' + N(T('husEnviadas')) + '</td><td>' + N(T('atrasos')) + '</td></tr></table></div>';
 }
 
+// ---------- Bitácora FOS vs TMS (Looker) ----------
+// Cada TMS que se carga acá queda como una fila: hora en que se cargó (reloj de la PC), último bipeo que trae
+// el archivo, TMS «Inhub c/Post CPT» y el FOS leído en ese momento, bruto (suma de los días del FOS marcados,
+// sin exclusiones ni MELI Air) y ajustado (el bipeado del panel de velocidades). Diferencia = FOS − TMS.
+function cmpRows() { const all = lsGet(LS.cmp, {}) || {}; return Array.isArray(all[opDay()]) ? all[opDay()] : []; }
+function cmpSave(rows) { const all = lsGet(LS.cmp, {}) || {}; all[opDay()] = rows; const keep = Object.keys(all).sort().slice(-20), out = {}; for (const k of keep) out[k] = all[k]; lsSet(LS.cmp, out); }
+function cmpAdd(file, at, snap) {
+  const t = state.sites[SITE]?.tms; if (!t) return;
+  const rows = cmpRows();
+  rows.push({ at, file: file?.name || '', lastBip: t.maxInTs || null, tms: t.totalConPost ?? t.total ?? null, ...snap });
+  rows.sort((a, b) => a.at - b.at); cmpSave(rows);
+}
+function cmpSnap() {
+  const s = fosSummary();
+  return { fosAt: live.fos?.fetchedAt || null, fosB: s ? s.bipeados : null, fosN: s ? bipNeto(s) : null };
+}
+const hhmm = ms => ms ? new Date(ms).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) : '—';
+function cmpChart(rows) {
+  const pts = rows.filter(r => r.tms != null);
+  if (pts.length < 2) return '';
+  const W = 760, H = 230, L = 64, R = 16, T = 16, B = 34, xs = pts.map(r => r.at), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const vals = pts.flatMap(r => [r.tms, r.fosB, r.fosN].filter(v => v != null)), y0 = Math.min(...vals) * 0.98, y1 = Math.max(...vals) * 1.02;
+  const X = v => L + (x1 > x0 ? (v - x0) / (x1 - x0) : 0.5) * (W - L - R), Y = v => T + (1 - (v - y0) / ((y1 - y0) || 1)) * (H - T - B);
+  const line = (k, c, dash) => { const p = pts.filter(r => r[k] != null); return p.length ? '<polyline fill="none" stroke="' + c + '" stroke-width="2.5"' + (dash ? ' stroke-dasharray="6 4"' : '') + ' points="' + p.map(r => X(r.at).toFixed(1) + ',' + Y(r[k]).toFixed(1)).join(' ') + '"/>' + p.map(r => '<circle cx="' + X(r.at).toFixed(1) + '" cy="' + Y(r[k]).toFixed(1) + '" r="3" fill="' + c + '"/>').join('') : ''; };
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => y0 + f * (y1 - y0));
+  return '<svg class="cmp-chart" viewBox="0 0 ' + W + ' ' + H + '" width="100%">' +
+    ticks.map(v => '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="#e5eaf1"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#64748b">' + N(Math.round(v)) + '</text>').join('') +
+    pts.map(r => '<text x="' + X(r.at).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="11" fill="#64748b">' + hhmm(r.at) + '</text>').join('') +
+    line('tms', '#0f2f57') + line('fosB', '#ea580c', true) + line('fosN', '#16a34a') +
+    '</svg><div class="cmp-legend"><span style="color:#0f2f57">● TMS (Looker)</span><span style="color:#ea580c">● FOS bruto</span><span style="color:#16a34a">● FOS ajustado</span></div>';
+}
+function paintBitacora() {
+  if (!api()) return '';
+  const rows = cmpRows(), dif = (a, b) => a == null || b == null ? '—' : (a - b > 0 ? '+' : '') + N(a - b);
+  const pc = (a, b) => a == null || !b ? '—' : ((a - b) / b * 100).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+  return '<section class="aud-card cmp-card" id="lvCmp"><div class="aud-head"><h3>Bitácora FOS vs TMS (Looker) · ' + opDayLabel() + '</h3><span class="muted">cada carga de TMS queda registrada con el FOS de ese momento</span></div>' +
+    '<div class="aud-tools" data-snap-hide><label class="lv-file">Cargar TMS de Soldati <input id="lvCmpFile" type="file" accept=".csv,.txt"></label>' +
+    '<button class="smallbtn primary" id="lvCopyCmp">📋 Copiar imagen</button><button class="smallbtn ghost" id="lvCmpCsv">Exportar CSV</button>' + (rows.length ? '<button class="smallbtn ghost" id="lvCmpClear">Borrar el día</button>' : '') + '<span id="lvCmpMsg" class="muted"></span></div>' +
+    (rows.length ? '<div class="aud-wrap"><table class="aud-table"><tr><th>Hora de carga</th><th>Último bipeo<br>en el TMS</th><th>TMS (Looker)<br>Inhub c/Post CPT</th><th>FOS bruto</th><th>Dif. bruto</th><th>%</th><th>FOS ajustado</th><th>Dif. ajustado</th><th>%</th><th data-snap-hide></th></tr>' +
+      rows.map((r, i) => '<tr><td class="aud-strong">' + hhmm(r.at) + '</td><td>' + hhmm(r.lastBip) + '</td><td class="aud-strong">' + N(r.tms) + '</td><td>' + N(r.fosB) + '</td><td class="aud-strong">' + dif(r.fosB, r.tms) + '</td><td>' + pc(r.fosB, r.tms) + '</td><td>' + N(r.fosN) + '</td><td class="aud-strong">' + dif(r.fosN, r.tms) + '</td><td>' + pc(r.fosN, r.tms) + '</td><td data-snap-hide><button class="smallbtn ghost" data-cmp-del="' + i + '" title="Borrar esta fila">✕</button></td></tr>').join('') +
+      '</table></div>' + cmpChart(rows) : '<p class="muted">Cargá acá el TMS de Soldati cada vez que lo descargues (cada 15 minutos). Se procesa solo y se guarda una fila con la hora de tu PC y el FOS de ese momento.</p>') +
+    '<p class="lv-oc-foot">Hora de carga = reloj de esta PC al elegir el archivo; el FOS es la lectura en vivo de ese momento. FOS bruto = días del FOS marcados, sin exclusiones y con MELI Air. FOS ajustado = el bipeado del panel de velocidades' + (adj().excludeAir ? ' (sin MELI Air' : ' (con MELI Air') + ', menos exclusiones). Diferencia = FOS − TMS; % sobre el TMS.</p></section>';
+}
+
 function paintComparacion() {
   const t = state.sites[SITE]?.tms, r = state.sites[SITE]?.registros, s = fosSummary();
   if (!t && !r) return '<p class="muted">Cargá y procesá el TMS y/o Registros descarga de Soldati en Resumen ejecutivo para comparar lo en vivo con lo cargado a mano.</p>';
@@ -1002,6 +1047,7 @@ function paint() {
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
     '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintVeh() + '</div><div class="lv-right">' + paintHuControl() + paintConectados() + '</div></div>' +
+    paintBitacora() +
     paintMlf() +
     paintAudit() +
     (fosSummary() ? '<p class="muted lv-note">Días de reporte del FOS sumados en el bipeado y la velocidad: ' + esc(fosSummary().dias.join(' + ')) + (adj().fosSel ? ' (elegidos a mano)' : ' (automático)') + '</p>' : '') +
@@ -1029,6 +1075,16 @@ function paint() {
   const ca = $('lvCopyAud'); if (ca) ca.onclick = () => copyElementImage($('lvAud'), $('lvCopyAudMsg'), 'auditoria_plo');
   const cc = $('lvCopyCon'); if (cc) cc.onclick = () => copyElementImage($('lvConBox'), $('lvCopyConMsg'), 'conectados');
   const cd = document.querySelector('.lv-con-cfg'); if (cd) cd.ontoggle = () => { live.conOpen = cd.open; };
+  const cf = $('lvCmpFile'); if (cf) cf.onchange = e => {
+    const f = e.target.files?.[0]; if (!f) return;
+    live.cmpPending = { at: Date.now(), snap: cmpSnap(), file: f };
+    const m = $('lvCmpMsg'); if (m) m.textContent = 'Procesando ' + f.name + '…';
+    window.dispatchEvent(new CustomEvent('live:process-tms', { detail: { file: f, at: live.cmpPending.at } }));
+  };
+  const cx = $('lvCopyCmp'); if (cx) cx.onclick = () => copyElementImage($('lvCmp'), $('lvCmpMsg'), 'fos_vs_tms');
+  const cs = $('lvCmpCsv'); if (cs) cs.onclick = () => csv(cmpRows().map(r => ({ hora_carga: hhmm(r.at), ultimo_bipeo_tms: hhmm(r.lastBip), tms_inhub_c_post_cpt: r.tms, fos_bruto: r.fosB, dif_bruto: r.fosB == null || r.tms == null ? '' : r.fosB - r.tms, fos_ajustado: r.fosN, dif_ajustado: r.fosN == null || r.tms == null ? '' : r.fosN - r.tms, archivo: r.file, lectura_fos: hhmm(r.fosAt) })), 'fos_vs_tms_' + opDay());
+  const cl = $('lvCmpClear'); if (cl) cl.onclick = () => { if (confirm('¿Borrar la bitácora de este día operativo?')) { cmpSave([]); paint(); } };
+  document.querySelectorAll('[data-cmp-del]').forEach(b => b.onclick = () => { const r = cmpRows(); r.splice(Number(b.dataset.cmpDel), 1); cmpSave(r); paint(); });
   const cv = $('lvCopyVeh'); if (cv) cv.onclick = () => copyElementImage($('lvVehBox'), $('lvCopyVehMsg'), 'plan_vs_real_vehiculos');
   const ar = $('lvAudRefresh'); if (ar) ar.onclick = () => gsRefresh();
   const mv = $('lvMlfVer'); if (mv) mv.onchange = () => { live.mlfVer = mv.value; setTimeout(paint, 0); };
@@ -1103,6 +1159,11 @@ export function initLive() {
   api().onLoginClosed(d => { if (d?.source === 'tms') { live.tmsPaused = false; setTimeout(() => refreshTms(true), 800); } else if (d?.source !== 'bo' && d?.source !== 'google') setTimeout(refresh, 800); });
   api().onStatus(d => { if (d?.source === 'fos' && d.ok) setTimeout(refresh, 3000); if (d?.source === 'tms' && d.ok) { live.tmsPaused = false; setTimeout(() => refreshTms(true), 3000); } });
   window.addEventListener('gsheets:update', () => { if ($('lvData')) paint(); });
+  window.addEventListener('live:tms-done', e => {
+    const p = live.cmpPending; live.cmpPending = null;
+    if (p && e.detail?.ok && e.detail.file === p.file) cmpAdd(p.file, p.at, p.snap);
+    setTimeout(() => { paint(); const m = $('lvCmpMsg'); if (m) m.textContent = e.detail?.ok ? 'Fila agregada ✔' : 'No se pudo procesar: ' + (e.detail?.error || (e.detail?.kind === 'fos' ? 'el archivo es del FOS, no del TMS' : 'archivo no reconocido')); }, 50);
+  });
   // al elegir el CSV de TMS en Resumen ejecutivo, se usa para excluir lo de fuera del horario
   const tin = $('tmsS'); if (tin) tin.addEventListener('change', () => setTimeout(paint, 50));
   liveView();

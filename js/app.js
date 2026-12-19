@@ -23,7 +23,7 @@ import { dockDashboard } from './views/docks.js?v=20261117-docks-detail-2';
 import { planVsReal } from './views/planVsReal.js?v=20261217-veh-box-2';
 import { huGoalView } from './views/huGoal.js';
 import { masterUI } from './views/config.js';
-import { liveView, initLive } from './views/live.js?v=live-11';
+import { liveView, initLive } from './views/live.js?v=live-12';
 import { initGoogleSheets, volumes as gsVolumes } from './core/gsheets.js';
 import { initSnapshots } from './ui/snapshot.js';
 import { monitorEvento } from './views/monitor.js?v=20261209-event-bigger-sb-1';
@@ -160,5 +160,20 @@ function applyVolumes() {
   }
   return changed;
 }
+// Bitácora FOS vs TMS (monitor en vivo): procesa solo el TMS de Soldati que se carga ahí
+window.addEventListener('live:process-tms', async e => {
+  const site = 'soldati', file = e.detail?.file; if (!file) return;
+  state.sites[site].files.tms = file;
+  state.config.analysisDate = $('analysisDate').value || null;
+  state.config.cptStart.soldati = +$('cptS').value || 10;
+  try {
+    const parsed = await runInhubFile(site, p => progress(p, `Procesando TMS Soldati… ${p}%`));
+    resetManualForSite(site);
+    if (parsed.kind === 'fos') { state.sites[site].fosInhub = parsed.data; state.sites[site].tms = null; }
+    else { state.sites[site].tms = parsed.data; state.sites[site].fosInhub = null; }
+    renderAll(); setTimeout(() => $('progress')?.classList.add('hidden'), 800);
+    window.dispatchEvent(new CustomEvent('live:tms-done', { detail: { ok: parsed.kind === 'tms', kind: parsed.kind, file, at: e.detail.at } }));
+  } catch (err) { window.dispatchEvent(new CustomEvent('live:tms-done', { detail: { ok: false, error: err.message, file } })); }
+});
 window.addEventListener('live:ed-update', () => { const a = document.activeElement; if (a && a.closest && a.closest('#planView') && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return; planVsReal(); });
 window.addEventListener('gsheets:update', () => { if (applyVolumes()) renderAll(); else planVsReal(); });

@@ -62,6 +62,13 @@ VIERNES: DÍAS DEL FOS (VIERNES + SÁBADO + DOMINGO + LUNES)
   (también el reporte con fecha del mismo viernes). "Automático" vuelve a lo de siempre.
 - "Control HU con los días siguientes": agrega los CPT del lunes como filas aparte ("lun 00").
 
+BITÁCORA FOS VS TMS (LOOKER)
+- En el monitor en vivo, "Cargar TMS de Soldati": cada vez que lo cargás (por ejemplo cada 15 minutos)
+  se procesa solo y queda una fila con la hora de tu PC, el último bipeo del archivo, el TMS
+  "Inhub c/Post CPT" y el FOS de ese momento (bruto y ajustado), con la diferencia y el %.
+- Abajo, el gráfico de las tres líneas. Copiar imagen, Exportar CSV, borrar una fila (✕) o el día.
+- Se guarda por día operativo en esta PC.
+
 HORA DE FIN DEL INHUB
 - En la pestaña en vivo, "Fin del inhub" (por ejemplo 22:30) define la descarga x hora necesaria y
   la comparación con la velocidad real.
