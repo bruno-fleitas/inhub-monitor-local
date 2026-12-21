@@ -1178,3 +1178,45 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-left .lv-cb-table td{padding:4px 8px;font-size:12.5px}
 .lv-green{display:inline-flex;align-items:center;gap:6px;margin-right:10px;font-size:13px;font-weight:700;color:#e5e7eb}
 .lv-green input{width:72px;padding:4px 6px;font-weight:800}
+
+/* ===== Monitor en vivo: disposición prolija (columnas parejas, separaciones mínimas) ===== */
+.lv-top{grid-template-columns:minmax(440px,1fr) minmax(560px,1.3fr);gap:12px;align-items:start;margin-bottom:12px}
+.lv-left,.lv-right{display:flex;flex-direction:column;gap:10px;min-width:0}
+.lv-left>section,.lv-right>section{margin:0!important}
+.lv-oc-actions{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 0!important}
+.lv-oc-actions .smallbtn{padding:4px 10px;font-size:12px}
+.lv-green{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;margin:0 6px 0 0;font-size:13px;white-space:nowrap}
+.lv-green input{width:64px!important;padding:3px 6px!important;font-size:14px;text-align:center}
+/* SPR por hora en la columna izquierda */
+.lv-left .lv-sprm-box{padding:8px}
+.lv-left .lv-sprm-title{font-size:14px;margin-bottom:6px}
+.lv-left .lv-sprm-box th,.lv-left .lv-sprm-box td{padding:4px 5px;font-size:12.5px}
+.lv-left .lv-sprm-box thead th{font-size:11.5px}
+.lv-left .lv-sprm-box tbody th{min-width:78px;font-size:12.5px}
+/* cajas claras (Mix) y oscuras (% Voluminoso por CPT) */
+.lv-box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.lv-box-title{font-weight:800;text-align:center;font-size:15px;color:#0f2f57;margin:0 0 8px}
+.lv-box-dark{background:transparent;border:0;padding:0}
+.lv-mix .pie-card{margin:0!important;padding:0!important;border:0!important;box-shadow:none!important}
+.lv-mix .pie-card h3{font-size:15px;margin:0 0 6px;text-align:center}
+.lv-mix .pie-ring{width:118px;height:118px}
+.lv-mix .pie-ring>div{width:76px;height:76px}
+.lv-mix .pie-ring strong{font-size:17px}
+.lv-mix .pie-legend>div{font-size:14px;padding:3px 4px}
+.lv-mix-box{background:#fff;padding:4px}
+.lv-volcpt{background:#000;border-radius:12px;padding:10px}
+.lv-volcpt .lv-box-title{color:#fff}
+.lv-volcpt table{width:100%;border-collapse:separate;border-spacing:3px}
+.lv-volcpt th,.lv-volcpt td{position:static;border:0!important;border-radius:4px;padding:5px 8px;text-align:center;font-weight:800;font-size:14px}
+.lv-volcpt th{background:#d9d9d9;color:#000;font-size:12px}
+.lv-volcpt td{background:#0d0d0d;color:#fff}
+.lv-volcpt tr:nth-child(odd):not(.total) td{background:#1f2b3d;color:#6fa8dc}
+.lv-volcpt td.vc-vol{color:#fbbf24!important}
+.lv-volcpt tr.total td{background:#0d0d0d;color:#ffd400!important;outline:2px solid #ffd400;outline-offset:-2px;font-size:15px}
+/* MLF plegado */
+.lv-fold{margin:0 0 12px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.lv-fold>summary{cursor:pointer;padding:10px 14px;font-weight:800;color:#0f2f57}
+.lv-fold[open]>summary{border-bottom:1px solid var(--line)}
+.lv-fold>.aud-card{border:0;margin:0;max-width:none}
+#lvAud,.cmp-card{margin:0 0 12px}
+#lvAud,.cmp-card,.mlf-card{max-width:none!important}

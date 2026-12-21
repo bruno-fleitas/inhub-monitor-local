@@ -23,6 +23,8 @@ import { fmtDuration } from '../core/time.js';
 import { volumes, audit, AUDIT_ESTADOS, dmy, statusHtml as gsStatus, connect as gsConnect, refresh as gsRefresh, available as gsAvailable } from '../core/gsheets.js';
 import { copyElementImage, copyCanvasImage } from '../ui/snapshot.js';
 import { vehiclePlan, vehicleBoxData, vehicleBoxHtml } from './planVsReal.js';
+import { pieCard } from './mix.js';
+import { masters } from '../core/config.js';
 
 const SITE = 'soldati';
 const FACILITY = 'ARXCF1';
@@ -723,8 +725,6 @@ function paintHuControl() {
     '<div class="hu-scroll hu-cpt-full"><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>% Share</th><th>Users activos</th>' + lh + '</tr>' +
     v.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td>' + pctTd(x) + '<td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td><td>' + ub(v.users(x.cpt)) + '</td>' + lc(v.liveUsers(x.cpt)) + '</tr>').join('') +
     '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td>' + pctTd(t) + '<td>100,00%</td><td>' + ub(v.totalUsers) + '</td>' + lc(v.liveTotal) + '</tr></table></div>' +
-    (v.hasLive ? '<p class="lv-oc-foot">Users en vivo (TMS): usuarios con movimiento en alguna HU en los últimos ' + (v.lu ? v.lu.mins : 10) + ' min' + (v.lu ? '' : ' · tocá «Conectar TMS»') + '. Es solo para ver en pantalla: la imagen copiada lleva la columna del CSV.</p>' : '') +
-    '<p class="lv-oc-foot">Piezas: FOS en vivo (día de CPT ' + esc(v.day) + '). Users activos: ' + (v.u ? 'CSV TMS cargado, actividad hasta ' + new Date(v.u.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) + ' · total ' + (v.mode === 'byCpt' ? 'con duplicados (por CPT)' : 'sin duplicados') : 'cargá el TMS de Soldati para verlos') + '. Colores según «Verde desde» (' + pf.format(v.obj) + '%).</p>' +
     '<div class="lv-oc-actions"><label class="lv-green">Verde desde <input id="lvHuGreen" type="number" min="0" max="100" step="0.5" value="' + hucfg().green + '"> %</label><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button><span id="lvCopyHuMsg" class="muted"></span></div></section>';
 }
 // Imagen del Control HU (mismo contenido que el panel), pensada para leerse en WhatsApp:
@@ -862,6 +862,36 @@ function paintVeh() {
     (live.ed ? '' : '<p class="lv-oc-foot">Real: falta conectar EasyDocking.</p>') + (hasPlan ? '' : '<p class="lv-oc-foot">Sin plan: cargalo en Plan vs Real o conectá Google.</p>') + '</section>';
 }
 
+// ---------- Mix de paquetes y % voluminoso por CPT (del CSV de TMS cargado; el FOS no trae medidas) ----------
+// Mismos cálculos que la pestaña Mix voluminoso (desde su hora «Tomar ingresos desde») y SubCA / CPT.
+function paintMixLive() {
+  const t = state.sites[SITE]?.tms;
+  if (!t?.by) return '<section class="lv-box lv-mix"><div class="lv-box-title">Mix de paquetes</div><p class="muted">Cargá el CSV de TMS de Soldati (Resumen o la bitácora) para verlo.</p></section>';
+  const st = Number.isInteger(Number(state.config.mixStart?.[SITE])) ? Number(state.config.mixStart[SITE]) : 9;
+  const tot = { tot: 0, vol: 0, big: 0, sb: 0 };
+  for (let h = st; h < 24; h++) { const x = t.by[h] || {}; for (const k in tot) tot[k] += Number(x[k]) || 0; }
+  const pure = Math.max(0, tot.vol - tot.big - tot.sb), paq = Math.max(0, tot.tot - tot.vol);
+  return '<section class="lv-box lv-mix"><div id="lvMixBox" class="lv-mix-box">' + pieCard('Mix de paquetes · desde ' + String(st).padStart(2, '0') + ':00 · TMS', [['Paquetería', paq], ['Voluminoso', pure], ['Bigger', tot.big], ['SuperBigger', tot.sb]]) + '</div>' +
+    '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyMix">📋 Copiar imagen</button><span id="lvCopyMixMsg" class="muted"></span></div></section>';
+}
+function paintVolCpt() {
+  const t = state.sites[SITE]?.tms; if (!t?.subcaGroups) return '';
+  const mp = new Map((masters[SITE] || []).map(x => [String(x.subca).trim().toUpperCase(), x]));
+  const m = new Map();
+  for (const g of t.subcaGroups) {
+    const cfg = mp.get(String(g.subca).trim().toUpperCase()), k = cfg?.cpt === '' || cfg?.cpt == null ? 'Sin CPT' : String(cfg.cpt);
+    const x = m.get(k) || { cpt: k, total: 0, vol: 0 }; x.total += Number(g.total) || 0; x.vol += Number(g.vol) || 0; m.set(k, x);
+  }
+  const rows = [...m.values()].sort((a, b) => (a.cpt === 'Sin CPT') - (b.cpt === 'Sin CPT') || Number(a.cpt) - Number(b.cpt) || String(a.cpt).localeCompare(String(b.cpt)));
+  if (!rows.length) return '';
+  const T = rows.reduce((a, x) => ({ total: a.total + x.total, vol: a.vol + x.vol }), { total: 0, vol: 0 });
+  const p = (n, d) => d ? pf.format(100 * n / d) + '%' : '—';
+  const tr = (x, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + esc(x.cpt) + '</td><td>' + N(x.total) + '</td><td class="vc-vol">' + p(x.vol, x.total) + '</td><td>' + p(x.total - x.vol, x.total) + '</td></tr>';
+  return '<section class="lv-box lv-box-dark"><div id="lvVolCptBox" class="lv-volcpt"><div class="lv-box-title">% Voluminoso por CPT · TMS</div><table><tr><th>CPT</th><th>Piezas</th><th>% Voluminoso</th><th>% Paquetería</th></tr>' +
+    rows.map(x => tr(x)).join('') + tr({ cpt: 'Total', ...T }, 'total') + '</table></div>' +
+    '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyVolCpt">📋 Copiar imagen</button><span id="lvCopyVolCptMsg" class="muted"></span></div></section>';
+}
+
 // ---------- SPR en vivo por hora (EasyDocking): misma tabla que «SPR por hora y tipo de vehículo» de Curvas ----------
 // Desde la hora de inicio del inhub hasta la hora en curso. Celda = piezas ÷ vehículos de esa hora;
 // TOTAL = piezas del rango ÷ vehículos del rango. Camioneta incluye MELI. Sin vehículos: —.
@@ -878,12 +908,12 @@ function paintSpr() {
     return '<tr' + (gen ? ' class="spr-general"' : '') + '><th>' + label + '</th>' + hours.map(h => '<td>' + val(Number(ser?.[h]) || 0, Number(vh[h]?.[k]) || 0) + '</td>').join('') + '<td class="matrix-total">' + val(P, V) + '</td></tr>';
   };
   const now = new Date().toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
-  return '<section class="lv-veh lv-sprm"><div class="lv-sprm-scroll"><div class="lv-sprm-box" id="lvSprBox"><div class="lv-sprm-title">SPR por hora y tipo de vehículo · pza/veh · en vivo ' + now + '</div><table><thead><tr><th>Vehículo</th>' +
-    hours.map(h => '<th>' + String(h).padStart(2, '0') + ':00</th>').join('') + '<th>TOTAL</th></tr></thead><tbody>' +
+  return '<section class="lv-veh lv-sprm"><div class="lv-sprm-scroll"><div class="lv-sprm-box" id="lvSprBox"><div class="lv-sprm-title" title="EasyDocking en vivo. Piezas ÷ vehículos de cada hora; TOTAL = piezas del rango ÷ vehículos del rango. Camioneta incluye MELI.">SPR por hora · pza/veh · ' + now + '</div><table><thead><tr><th>Vehículo</th>' +
+    hours.map(h => '<th>' + String(h).padStart(2, '0') + '</th>').join('') + '<th>TOTAL</th></tr></thead><tbody>' +
     row('Chasis', pk.chasis, 'chasis') + row('Camioneta', pk.camioneta, 'camioneta') + row('Semi', pk.semi, 'semi') + row('Total general', all, 'veh', true) +
     '</tbody></table></div></div>' +
     '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopySpr">📋 Copiar imagen</button><span id="lvCopySprMsg" class="muted"></span></div>' +
-    '<p class="lv-oc-foot">EasyDocking en vivo, desde las ' + String(st).padStart(2, '0') + ':00 hasta la hora en curso. Mismo cálculo que la pestaña Curvas: piezas ÷ vehículos de cada hora; TOTAL = piezas del rango ÷ vehículos del rango. Camioneta incluye MELI.</p></section>';
+    '</section>';
 }
 
 // ---------- Auditoría PLO (planilla de auditorías, hoja Acumulado) ----------
@@ -1071,11 +1101,10 @@ function paint() {
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
-    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintVeh() + paintConectados() + '</div><div class="lv-right">' + paintHuControl() + '</div></div>' +
-    paintSpr() +
-    paintBitacora() +
-    paintMlf() +
+    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintSpr() + paintConectados() + paintVeh() + '</div><div class="lv-right">' + paintHuControl() + paintMixLive() + paintVolCpt() + '</div></div>' +
     paintAudit() +
+    paintBitacora() +
+    (api()?.tmsHus ? '<details class="lv-fold" id="lvMlfFold"' + (live.mlfOpen ? ' open' : '') + '><summary>HUs en vivo · MLF (TMS) · tocá para ver u ocultar</summary>' + paintMlf() + '</details>' : '') +
     (fosSummary() ? '<p class="muted lv-note">Días de reporte del FOS sumados en el bipeado y la velocidad: ' + esc(fosSummary().dias.join(' + ')) + (adj().fosSel ? ' (elegidos a mano)' : ' (automático)') + '</p>' : '') +
     '<article class="card"><h2>Descargas en vivo · EasyDocking</h2>' + paintDescargas() + '</article>' +
     '<article class="card"><h2>Detalle por CPT, ola y zona · shipments pendientes</h2>' + paintHu() + '</article>' +
@@ -1112,6 +1141,9 @@ function paint() {
   const cl = $('lvCmpClear'); if (cl) cl.onclick = () => { if (confirm('¿Borrar la bitácora de este día operativo?')) { cmpSave([]); paint(); } };
   document.querySelectorAll('[data-cmp-del]').forEach(b => b.onclick = () => { const r = cmpRows(); r.splice(Number(b.dataset.cmpDel), 1); cmpSave(r); paint(); });
   const cpS = $('lvCopySpr'); if (cpS) cpS.onclick = () => copyElementImage($('lvSprBox'), $('lvCopySprMsg'), 'spr_en_vivo');
+  const mf = $('lvMlfFold'); if (mf) mf.ontoggle = () => { live.mlfOpen = mf.open; };
+  const cmx = $('lvCopyMix'); if (cmx) cmx.onclick = () => copyElementImage($('lvMixBox'), $('lvCopyMixMsg'), 'mix_paquetes');
+  const cvc = $('lvCopyVolCpt'); if (cvc) cvc.onclick = () => copyElementImage($('lvVolCptBox'), $('lvCopyVolCptMsg'), 'voluminoso_por_cpt');
   const cv = $('lvCopyVeh'); if (cv) cv.onclick = () => copyElementImage($('lvVehBox'), $('lvCopyVehMsg'), 'plan_vs_real_vehiculos');
   const ar = $('lvAudRefresh'); if (ar) ar.onclick = () => gsRefresh();
   const mv = $('lvMlfVer'); if (mv) mv.onchange = () => { live.mlfVer = mv.value; setTimeout(paint, 0); };

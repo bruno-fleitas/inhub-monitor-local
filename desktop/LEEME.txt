@@ -65,6 +65,12 @@ VIERNES: DÍAS DEL FOS (VIERNES + SÁBADO + DOMINGO + LUNES)
   (también el reporte con fecha del mismo viernes). "Automático" vuelve a lo de siempre.
 - "Control HU con los días siguientes": agrega los CPT del lunes como filas aparte ("lun 00").
 
+DISPOSICIÓN DEL MONITOR EN VIVO
+- Izquierda: velocidades, SPR por hora, Conectados y Plan vs Real · Vehículos.
+- Derecha: Control HU ("Verde desde %" abajo), Mix de paquetes y % Voluminoso por CPT (estos dos
+  salen del CSV de TMS cargado: el FOS no trae medidas).
+- Abajo: Auditoría PLO, Bitácora FOS vs TMS y HUs en vivo · MLF (plegado; se abre tocándolo).
+
 SPR EN VIVO
 - En el monitor en vivo, a lo ancho debajo de velocidades / vehículos / Control HU: la tabla "SPR por hora y tipo de vehículo"
   (igual que en Curvas) con EasyDocking en vivo, desde la hora de inicio hasta la hora en curso, y
