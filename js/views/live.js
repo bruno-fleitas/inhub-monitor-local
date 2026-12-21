@@ -51,7 +51,7 @@ const live = {
   fos: null, fosError: '', fosNeedsLogin: false,
   ed: null, edError: '', edNeedsLogin: false,
   lastRun: null, expanded: new Set(), groupBy: 'cptola', cptFilter: '',
-  audDays: 7, audUserDay: '',
+  audDays: 7, audUserDay: '', audPieDay: '',
   tms: null, tmsError: '', tmsNeedsLogin: false, tmsBusy: false, tmsPaused: false,
   mlfVer: 'm84', mlfEst: 'all', mlfQ: ''
 };
@@ -974,6 +974,28 @@ function audData() {
   const uRow = uDay === '*' ? T : rows.find(r => r.d === uDay) || null;
   return { rows, T, users, uDay, uRow, dates, all, at: a.at };
 }
+// Torta de desvíos de auditoría (columna izquierda). Día elegible; % desvío = desvíos ÷ bipeado auditado.
+const AUD_PIE = [['Faltante', 'Faltante', '#ff5c5c'], ['Sobrante', 'Sobrante', '#ffad18'], ['Cruzado', 'Cruzados', '#58a6ff'], ['Sin manifestar', 'Sin manifestar', '#b18cff']];
+function paintAudPie() {
+  if (!gsAvailable()) return '';
+  const v = audData(); if (!v || !v.rows.length) return '';
+  const day = live.audPieDay === '*' ? '*' : v.rows.some(r => r.d === live.audPieDay) ? live.audPieDay : v.rows[0].d;
+  const r = day === '*' ? v.T : v.rows.find(x => x.d === day);
+  const P = x => x == null || !Number.isFinite(x) ? '—' : pf.format(x) + '%';
+  const items = AUD_PIE.map(([k, l, c]) => ({ l, c, n: r.est[k] || 0 }));
+  const des = r.des, pDesBip = r.bip ? 100 * des / r.bip : null;
+  let acc = 0;
+  const grad = des ? items.filter(x => x.n).map(x => { const a = acc; acc += 100 * x.n / des; return x.c + ' ' + a + '% ' + acc + '%'; }).join(',') : '#2b3d55 0% 100%';
+  const opt = (val, l) => '<option value="' + val + '"' + (val === day ? ' selected' : '') + '>' + l + '</option>';
+  const title = day === '*' ? 'últimos ' + (live.audDays || 'todos los') + ' días' : dmy(day);
+  return '<section class="lv-audpie-wrap"><div class="lv-cortes-filter" data-snap-hide><label>Día <select id="lvAudPieDay">' + v.rows.map(x => opt(x.d, dmy(x.d))).join('') + opt('*', 'Período (' + (live.audDays ? 'últ. ' + live.audDays : 'todos') + ')') + '</select></label></div>' +
+    '<div class="lv-audpie" id="lvAudPie"><div class="lv-audpie-head"><div><h3>Desvíos de auditoría · PLO Soldati</h3><p>' + title + ' · Google Sheets</p></div></div>' +
+    '<div class="lv-audpie-kpis"><div><span>Bipeado auditado</span><b>' + N(r.bip) + '</b></div><div><span>% auditado s/ inhub</span><b>' + P(r.pAud) + '</b></div><div><span>Total desvíos</span><b>' + N(des) + '</b></div><div class="lv-audpie-main ' + (des ? 'bad' : 'ok') + '"><span>% desvío s/ bipeado</span><b>' + P(pDesBip) + '</b></div></div>' +
+    '<div class="lv-audpie-body"><div class="lv-audpie-pie" style="background:conic-gradient(' + grad + ')"><div>' + N(des) + '<small>desvíos</small></div></div><div class="lv-audpie-cards">' +
+    items.map(x => '<div class="lv-audpie-card" style="--c:' + x.c + '"><b><i></i>' + x.l + '</b><span class="q">' + N(x.n) + '</span><span class="p">' + P(des ? 100 * x.n / des : 0) + '<small>de desvíos</small></span><span class="p">' + P(r.bip ? 100 * x.n / r.bip : null) + '<small>s/ bipeado</small></span></div>').join('') +
+    '</div></div><div class="lv-audpie-foot">TOTAL · ' + N(des) + ' desvíos sobre ' + N(r.bip) + ' bipeados auditados = ' + P(pDesBip) + '</div></div>' +
+    '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyAudPie">📋 Copiar imagen</button><span id="lvCopyAudPieMsg" class="muted"></span></div></section>';
+}
 function paintAudit() {
   if (!gsAvailable()) return '';
   const v = audData();
@@ -1125,7 +1147,7 @@ function paint() {
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
-    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintSpr() + paintMixLive() + paintVeh() + paintCortes() + '</div><div class="lv-right">' + paintHuControl() + paintConectados() + paintVolCpt() + '</div></div>' +
+    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintSpr() + paintMixLive() + paintVeh() + paintCortes() + paintAudPie() + '</div><div class="lv-right">' + paintHuControl() + paintConectados() + paintVolCpt() + '</div></div>' +
     paintAudit() +
     paintBitacora() +
     (api()?.tmsHus ? '<details class="lv-fold" id="lvMlfFold"' + (live.mlfOpen ? ' open' : '') + '><summary>HUs en vivo · MLF (TMS) · tocá para ver u ocultar</summary>' + paintMlf() + '</details>' : '') +
@@ -1150,6 +1172,8 @@ function paint() {
   bind('lvHuMode', 'mode', v => v); bind('lvHuManual', 'manual', v => Math.max(0, Math.round(Number(v) || 0)));
   const ct = $('lvCopyTxt'); if (ct) ct.onclick = copySpeedText;
   const ad = $('lvAudDays'); if (ad) ad.onchange = () => { live.audDays = Number(ad.value); setTimeout(paint, 0); };
+  const ap = $('lvAudPieDay'); if (ap) ap.onchange = () => { live.audPieDay = ap.value; setTimeout(paint, 0); };
+  const apc = $('lvCopyAudPie'); if (apc) apc.onclick = () => copyElementImage($('lvAudPie'), $('lvCopyAudPieMsg'), 'desvios-auditoria');
   const au = $('lvAudUser'); if (au) au.onchange = () => { live.audUserDay = au.value; setTimeout(paint, 0); };
   const ca = $('lvCopyAud'); if (ca) ca.onclick = () => copyElementImage($('lvAud'), $('lvCopyAudMsg'), 'auditoria_plo');
   const cc = $('lvCopyCon'); if (cc) cc.onclick = () => copyElementImage($('lvConBox'), $('lvCopyConMsg'), 'conectados');

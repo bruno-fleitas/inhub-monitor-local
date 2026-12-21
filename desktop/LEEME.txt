@@ -140,3 +140,9 @@ Para actualizar a una versión nueva: reemplazá la carpeta completa (lo guardad
 - El número grande va aparte de los % de la tabla: queda en rojo hasta llegar al valor de
   «% grande verde desde» (99,5 % por defecto) y recién ahí se pone verde. Los % de la tabla
   siguen usando «Verde desde». Vale también para la imagen copiada.
+
+TORTA DE DESVÍOS DE AUDITORÍA (MONITOR EN VIVO, ABAJO A LA IZQUIERDA)
+- Sale de la planilla de auditorías (Google). Arriba: bipeado auditado, % auditado sobre el inhub,
+  total de desvíos y % desvío sobre bipeado (faltantes + sobrantes + cruzados + sin manifestar ÷ bipeado).
+- La torta reparte los desvíos por tipo con cantidad, % de los desvíos y % sobre el bipeado.
+- Arriba del cuadro se elige el día o el período; tiene su botón «Copiar imagen».
