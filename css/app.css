@@ -1220,3 +1220,9 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-fold>.aud-card{border:0;margin:0;max-width:none}
 #lvAud,.cmp-card{margin:0 0 12px}
 #lvAud,.cmp-card,.mlf-card{max-width:none!important}
+/* Cortes horarios en vivo */
+.cortes-box tr td{background:#13294b;color:#fff}
+.cortes-box tr td:first-child{background:#1e3a5f;color:#e0f2fe}
+.cortes-box td.vb-pct{background:#cbd5e1!important;color:#0f172a!important}
+.cortes-box tr.vb-post td{background:#334155}
+.cortes-box tr.vb-post td:first-child{background:#7c2d12;color:#fff}

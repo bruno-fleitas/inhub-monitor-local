@@ -862,6 +862,24 @@ function paintVeh() {
     (live.ed ? '' : '<p class="lv-oc-foot">Real: falta conectar EasyDocking.</p>') + (hasPlan ? '' : '<p class="lv-oc-foot">Sin plan: cargalo en Plan vs Real o conectá Google.</p>') + '</section>';
 }
 
+// ---------- Cortes horarios en vivo (EasyDocking): pre 14 / 16 / 18 / 20 y post 20 ----------
+// Igual que el Reporte gerencial: pre N = desde la hora de inicio hasta las N (sin incluirla), acumulado;
+// post 20 = desde las 20:00 en adelante. % paquetes sobre el proyectado; % vehículos sobre el total del día.
+function paintCortes() {
+  const r = live.ed; if (!r?.byHour) return '';
+  const st = adj().startHour, pk = r.byHour, vh = r.vehiclesByHour || [], fc = projection();
+  const P = h => Number(pk[h]) || 0, V = h => Number(vh[h]?.veh) || 0;
+  const rango = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
+  const totV = sum(rango(st, 24), V);
+  const cortes = [['Pre 14', rango(st, 14)], ['Pre 16', rango(st, 16)], ['Pre 18', rango(st, 18)], ['Pre 20', rango(st, 20)], ['Post 20', rango(20, 24)]];
+  const pc = (n, d) => d > 0 ? (100 * n / d).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : '—';
+  const now = new Date().toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+  return '<section class="lv-veh"><div class="veh-box cortes-box" id="lvCortesBox"><div class="veh-title">Cortes horarios · EasyDocking · ' + now + '</div><table>' +
+    '<tr><th></th><th>Paquetes</th><th>% proyect.</th><th>Vehículos</th><th>% vehíc.</th></tr>' +
+    cortes.map(([l, hs]) => { const p = sum(hs, P), v = sum(hs, V); return '<tr' + (l === 'Post 20' ? ' class="vb-post"' : '') + '><td>' + l + '</td><td>' + N(p) + '</td><td class="vb-pct">' + pc(p, fc) + '</td><td>' + N(v) + '</td><td class="vb-pct">' + pc(v, totV) + '</td></tr>'; }).join('') +
+    '</table></div><div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyCortes">📋 Copiar imagen</button><span id="lvCopyCortesMsg" class="muted"></span></div></section>';
+}
+
 // ---------- Mix de paquetes y % voluminoso por CPT (del CSV de TMS cargado; el FOS no trae medidas) ----------
 // Mismos cálculos que la pestaña Mix voluminoso (desde su hora «Tomar ingresos desde») y SubCA / CPT.
 function paintMixLive() {
@@ -1101,7 +1119,7 @@ function paint() {
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
-    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintSpr() + paintConectados() + paintVeh() + '</div><div class="lv-right">' + paintHuControl() + paintMixLive() + paintVolCpt() + '</div></div>' +
+    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintSpr() + paintConectados() + paintVeh() + paintCortes() + '</div><div class="lv-right">' + paintHuControl() + paintMixLive() + paintVolCpt() + '</div></div>' +
     paintAudit() +
     paintBitacora() +
     (api()?.tmsHus ? '<details class="lv-fold" id="lvMlfFold"' + (live.mlfOpen ? ' open' : '') + '><summary>HUs en vivo · MLF (TMS) · tocá para ver u ocultar</summary>' + paintMlf() + '</details>' : '') +
@@ -1141,6 +1159,7 @@ function paint() {
   const cl = $('lvCmpClear'); if (cl) cl.onclick = () => { if (confirm('¿Borrar la bitácora de este día operativo?')) { cmpSave([]); paint(); } };
   document.querySelectorAll('[data-cmp-del]').forEach(b => b.onclick = () => { const r = cmpRows(); r.splice(Number(b.dataset.cmpDel), 1); cmpSave(r); paint(); });
   const cpS = $('lvCopySpr'); if (cpS) cpS.onclick = () => copyElementImage($('lvSprBox'), $('lvCopySprMsg'), 'spr_en_vivo');
+  const cco = $('lvCopyCortes'); if (cco) cco.onclick = () => copyElementImage($('lvCortesBox'), $('lvCopyCortesMsg'), 'cortes_horarios');
   const mf = $('lvMlfFold'); if (mf) mf.ontoggle = () => { live.mlfOpen = mf.open; };
   const cmx = $('lvCopyMix'); if (cmx) cmx.onclick = () => copyElementImage($('lvMixBox'), $('lvCopyMixMsg'), 'mix_paquetes');
   const cvc = $('lvCopyVolCpt'); if (cvc) cvc.onclick = () => copyElementImage($('lvVolCptBox'), $('lvCopyVolCptMsg'), 'voluminoso_por_cpt');
