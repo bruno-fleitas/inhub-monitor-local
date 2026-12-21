@@ -861,27 +861,28 @@ function paintVeh() {
     (live.ed ? '' : '<p class="lv-oc-foot">Real: falta conectar EasyDocking.</p>') + (hasPlan ? '' : '<p class="lv-oc-foot">Sin plan: cargalo en Plan vs Real o conectá Google.</p>') + '</section>';
 }
 
-// ---------- SPR en vivo (EasyDocking): piezas ÷ vehículos, mismo cálculo que «SPR por hora y tipo de vehículo» ----------
-// Acumulado desde la hora de inicio del inhub y la hora en curso. Camioneta incluye MELI.
+// ---------- SPR en vivo por hora (EasyDocking): misma tabla que «SPR por hora y tipo de vehículo» de Curvas ----------
+// Desde la hora de inicio del inhub hasta la hora en curso. Celda = piezas ÷ vehículos de esa hora;
+// TOTAL = piezas del rango ÷ vehículos del rango. Camioneta incluye MELI. Sin vehículos: —.
 function paintSpr() {
   const r = live.ed; if (!r?.vehiclesByHour) return '';
-  const st = adj().startHour, hours = Array.from({ length: 24 - st }, (_, i) => st + i);
-  const hh = h => String(h).padStart(2, '0') + ':00';
-  const pk = r.packagesByTypeHour || {}, vh = r.vehiclesByHour, all = r.byHour || [];
+  const st = adj().startHour, vh = r.vehiclesByHour, pk = r.packagesByTypeHour || {}, all = r.byHour || [];
   const nowH = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ }));
-  let lastH = hours.filter(h => (Number(vh[h]?.veh) || 0) > 0).pop(); if (lastH == null) lastH = nowH;
+  const lastData = Array.from({ length: 24 }, (_, h) => h).filter(h => h >= st && (Number(vh[h]?.veh) || 0) > 0).pop();
+  const end = Math.max(nowH >= st ? nowH : 23, lastData ?? st);
+  const hours = Array.from({ length: end - st + 1 }, (_, i) => st + i);
   const val = (p, v) => v > 0 ? nf.format(Math.round(p / v)) : '—';
-  const types = [['Chasis', 'chasis', pk.chasis], ['Camioneta', 'camioneta', pk.camioneta], ['Semi', 'semi', pk.semi], ['Total', 'veh', all]];
-  const rows = types.map(([l, k, ser]) => {
+  const row = (label, ser, k, gen) => {
     const P = sum(hours, h => Number(ser?.[h]) || 0), V = sum(hours, h => Number(vh[h]?.[k]) || 0);
-    const p1 = Number(ser?.[lastH]) || 0, v1 = Number(vh[lastH]?.[k]) || 0;
-    return '<tr' + (k === 'veh' ? ' class="vb-tot"' : '') + '><td>' + l + '</td><td>' + N(V) + '</td><td>' + N(P) + '</td><td class="vb-spr">' + val(P, V) + '</td><td>' + val(p1, v1) + '</td></tr>';
-  }).join('');
+    return '<tr' + (gen ? ' class="spr-general"' : '') + '><th>' + label + '</th>' + hours.map(h => '<td>' + val(Number(ser?.[h]) || 0, Number(vh[h]?.[k]) || 0) + '</td>').join('') + '<td class="matrix-total">' + val(P, V) + '</td></tr>';
+  };
   const now = new Date().toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
-  return '<section class="lv-veh"><div class="veh-box spr-box" id="lvSprBox"><div class="veh-title">SPR en vivo · pza/veh · desde las ' + hh(st) + ' · ' + now + '</div><table>' +
-    '<tr><th></th><th>Vehículos</th><th>Piezas</th><th>SPR</th><th>SPR ' + String(lastH).padStart(2, '0') + ' h</th></tr>' + rows + '</table></div>' +
+  return '<section class="lv-veh lv-sprm"><div class="lv-sprm-scroll"><div class="lv-sprm-box" id="lvSprBox"><div class="lv-sprm-title">SPR por hora y tipo de vehículo · pza/veh · en vivo ' + now + '</div><table><thead><tr><th>Vehículo</th>' +
+    hours.map(h => '<th>' + String(h).padStart(2, '0') + ':00</th>').join('') + '<th>TOTAL</th></tr></thead><tbody>' +
+    row('Chasis', pk.chasis, 'chasis') + row('Camioneta', pk.camioneta, 'camioneta') + row('Semi', pk.semi, 'semi') + row('Total general', all, 'veh', true) +
+    '</tbody></table></div></div>' +
     '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopySpr">📋 Copiar imagen</button><span id="lvCopySprMsg" class="muted"></span></div>' +
-    '<p class="lv-oc-foot">EasyDocking en vivo. SPR = piezas ÷ vehículos desde la hora de inicio; «SPR ' + String(lastH).padStart(2, '0') + ' h» = la última hora con vehículos. Camioneta incluye MELI; Total incluye otros tipos si los hay.</p></section>';
+    '<p class="lv-oc-foot">EasyDocking en vivo, desde las ' + String(st).padStart(2, '0') + ':00 hasta la hora en curso. Mismo cálculo que la pestaña Curvas: piezas ÷ vehículos de cada hora; TOTAL = piezas del rango ÷ vehículos del rango. Camioneta incluye MELI.</p></section>';
 }
 
 // ---------- Auditoría PLO (planilla de auditorías, hoja Acumulado) ----------
