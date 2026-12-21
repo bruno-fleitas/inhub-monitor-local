@@ -861,6 +861,29 @@ function paintVeh() {
     (live.ed ? '' : '<p class="lv-oc-foot">Real: falta conectar EasyDocking.</p>') + (hasPlan ? '' : '<p class="lv-oc-foot">Sin plan: cargalo en Plan vs Real o conectá Google.</p>') + '</section>';
 }
 
+// ---------- SPR en vivo (EasyDocking): piezas ÷ vehículos, mismo cálculo que «SPR por hora y tipo de vehículo» ----------
+// Acumulado desde la hora de inicio del inhub y la hora en curso. Camioneta incluye MELI.
+function paintSpr() {
+  const r = live.ed; if (!r?.vehiclesByHour) return '';
+  const st = adj().startHour, hours = Array.from({ length: 24 - st }, (_, i) => st + i);
+  const hh = h => String(h).padStart(2, '0') + ':00';
+  const pk = r.packagesByTypeHour || {}, vh = r.vehiclesByHour, all = r.byHour || [];
+  const nowH = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ }));
+  let lastH = hours.filter(h => (Number(vh[h]?.veh) || 0) > 0).pop(); if (lastH == null) lastH = nowH;
+  const val = (p, v) => v > 0 ? nf.format(Math.round(p / v)) : '—';
+  const types = [['Chasis', 'chasis', pk.chasis], ['Camioneta', 'camioneta', pk.camioneta], ['Semi', 'semi', pk.semi], ['Total', 'veh', all]];
+  const rows = types.map(([l, k, ser]) => {
+    const P = sum(hours, h => Number(ser?.[h]) || 0), V = sum(hours, h => Number(vh[h]?.[k]) || 0);
+    const p1 = Number(ser?.[lastH]) || 0, v1 = Number(vh[lastH]?.[k]) || 0;
+    return '<tr' + (k === 'veh' ? ' class="vb-tot"' : '') + '><td>' + l + '</td><td>' + N(V) + '</td><td>' + N(P) + '</td><td class="vb-spr">' + val(P, V) + '</td><td>' + val(p1, v1) + '</td></tr>';
+  }).join('');
+  const now = new Date().toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+  return '<section class="lv-veh"><div class="veh-box spr-box" id="lvSprBox"><div class="veh-title">SPR en vivo · pza/veh · desde las ' + hh(st) + ' · ' + now + '</div><table>' +
+    '<tr><th></th><th>Vehículos</th><th>Piezas</th><th>SPR</th><th>SPR ' + String(lastH).padStart(2, '0') + ' h</th></tr>' + rows + '</table></div>' +
+    '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopySpr">📋 Copiar imagen</button><span id="lvCopySprMsg" class="muted"></span></div>' +
+    '<p class="lv-oc-foot">EasyDocking en vivo. SPR = piezas ÷ vehículos desde la hora de inicio; «SPR ' + String(lastH).padStart(2, '0') + ' h» = la última hora con vehículos. Camioneta incluye MELI; Total incluye otros tipos si los hay.</p></section>';
+}
+
 // ---------- Auditoría PLO (planilla de auditorías, hoja Acumulado) ----------
 // Solo Site = CIU y auditores que no son de Echeverría (sin «eev» ni «echeverria» en el nombre).
 // Q HU auditado = HU distintas · Q shipments bipeado = renglones con «Shipment Bipeado» completo.
@@ -1046,7 +1069,7 @@ function paint() {
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
-    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintVeh() + '</div><div class="lv-right">' + paintHuControl() + paintConectados() + '</div></div>' +
+    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintVeh() + paintSpr() + '</div><div class="lv-right">' + paintHuControl() + paintConectados() + '</div></div>' +
     paintBitacora() +
     paintMlf() +
     paintAudit() +
@@ -1085,6 +1108,7 @@ function paint() {
   const cs = $('lvCmpCsv'); if (cs) cs.onclick = () => csv(cmpRows().map(r => ({ hora_carga: hhmm(r.at), ultimo_bipeo_tms: hhmm(r.lastBip), tms_inhub_c_post_cpt: r.tms, fos_bruto: r.fosB, dif_bruto: r.fosB == null || r.tms == null ? '' : r.fosB - r.tms, fos_ajustado: r.fosN, dif_ajustado: r.fosN == null || r.tms == null ? '' : r.fosN - r.tms, archivo: r.file, lectura_fos: hhmm(r.fosAt) })), 'fos_vs_tms_' + opDay());
   const cl = $('lvCmpClear'); if (cl) cl.onclick = () => { if (confirm('¿Borrar la bitácora de este día operativo?')) { cmpSave([]); paint(); } };
   document.querySelectorAll('[data-cmp-del]').forEach(b => b.onclick = () => { const r = cmpRows(); r.splice(Number(b.dataset.cmpDel), 1); cmpSave(r); paint(); });
+  const cpS = $('lvCopySpr'); if (cpS) cpS.onclick = () => copyElementImage($('lvSprBox'), $('lvCopySprMsg'), 'spr_en_vivo');
   const cv = $('lvCopyVeh'); if (cv) cv.onclick = () => copyElementImage($('lvVehBox'), $('lvCopyVehMsg'), 'plan_vs_real_vehiculos');
   const ar = $('lvAudRefresh'); if (ar) ar.onclick = () => gsRefresh();
   const mv = $('lvMlfVer'); if (mv) mv.onchange = () => { live.mlfVer = mv.value; setTimeout(paint, 0); };

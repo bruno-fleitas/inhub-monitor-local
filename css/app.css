@@ -1144,3 +1144,9 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .cmp-chart{display:block;margin-top:10px}
 .cmp-legend{display:flex;gap:16px;justify-content:center;font-size:12px;font-weight:700}
 .cmp-chart{max-width:820px;margin:10px auto 0}
+/* SPR en vivo: misma familia que el cuadro de vehículos, con la columna SPR resaltada */
+.spr-box .vb-spr{background:#f59e0b!important;color:#111827!important}
+.spr-box th:first-child,.spr-box td:first-child{width:22%}
+.spr-box tr td{background:#13294b;color:#e0f2fe}
+.spr-box tr.vb-tot td{background:#334155;color:#fff}
+.spr-box tr td:first-child{background:#1e3a5f;color:#e0f2fe}

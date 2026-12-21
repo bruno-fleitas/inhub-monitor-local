@@ -62,6 +62,10 @@ VIERNES: DÍAS DEL FOS (VIERNES + SÁBADO + DOMINGO + LUNES)
   (también el reporte con fecha del mismo viernes). "Automático" vuelve a lo de siempre.
 - "Control HU con los días siguientes": agrega los CPT del lunes como filas aparte ("lun 00").
 
+SPR EN VIVO
+- En el monitor en vivo, debajo del cuadro de vehículos: vehículos, piezas y SPR (piezas ÷ vehículos)
+  por tipo desde la hora de inicio, y el SPR de la última hora con vehículos. Con "Copiar imagen".
+
 BITÁCORA FOS VS TMS (LOOKER)
 - En el monitor en vivo, "Cargar TMS de Soldati": cada vez que lo cargás (por ejemplo cada 15 minutos)
   se procesa solo y queda una fila con la hora de tu PC, el último bipeo del archivo, el TMS
