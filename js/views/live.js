@@ -1001,7 +1001,7 @@ function audPieLabels(items, des) {
     const px = cx + 74 * Math.cos(a), py = cy + 74 * Math.sin(a), x2 = cx + 80 * Math.cos(a), y2 = cy + 80 * Math.sin(a), x3 = right ? W - 70 : 70;
     return '<path d="M ' + px.toFixed(1) + ' ' + py.toFixed(1) + ' L ' + x2.toFixed(1) + ' ' + y2.toFixed(1) + ' L ' + x3 + ' ' + y.toFixed(1) + '" stroke="' + x.c + '" stroke-width="1.3" fill="none"/><circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="3.5" fill="#fff" stroke="' + x.c + '" stroke-width="2"/>';
   }).join('') + '</svg>' + L.map(({ x, right, y }) =>
-    '<div class="lv-audpie-label" style="--c:' + x.c + ';' + (right ? 'right:0' : 'left:0') + ';top:' + y.toFixed(1) + 'px"><span>' + x.l + '</span><b>' + N(x.n) + '</b><em>' + pf.format(100 * x.n / des) + '%</em></div>').join('');
+    '<div class="lv-audpie-label" style="--c:' + x.c + ';' + (right ? 'right:0' : 'left:0') + ';top:' + y.toFixed(1) + 'px"><span>' + (x.l === 'Sin manifestar' ? 'Sin manif.' : x.l) + '</span><b>' + N(x.n) + '</b><em>' + pf.format(100 * x.n / des) + '%</em></div>').join('');
 }
 function audPieData() {
   const v = audData(); if (!v || !v.rows.length) return null;
@@ -1075,7 +1075,7 @@ function paintAudPie() {
     '<div class="lv-audpie" id="lvAudPie"><div class="lv-audpie-head"><div><h3>Desvíos de auditoría · PLO Soldati</h3><p>' + title + ' · Google Sheets</p></div></div>' +
     '<div class="lv-audpie-kpis"><div><span>Bipeado auditado</span><b>' + N(r.bip) + '</b></div><div><span>% auditado s/ inhub</span><b>' + P(r.pAud) + '</b></div><div><span>Total desvíos</span><b>' + N(des) + '</b></div><div class="lv-audpie-main ' + (des ? 'bad' : 'ok') + '"><span>% desvío s/ bipeado</span><b>' + P(pDesBip) + '</b></div></div>' +
     '<div class="lv-audpie-body"><div class="lv-audpie-chart"><div class="lv-audpie-pie" style="background:conic-gradient(' + grad + ')"><div>' + N(des) + '<small>desvíos</small></div></div>' + audPieLabels(items, des) + '</div><div class="lv-audpie-cards">' +
-    items.map(x => '<div class="lv-audpie-card" style="--c:' + x.c + '"><div class="t"><b><i></i>' + x.l + '</b><span class="q">' + N(x.n) + '</span></div><div class="s"><span>' + P(des ? 100 * x.n / des : 0) + ' de desvíos</span><span>' + P(r.bip ? 100 * x.n / r.bip : null) + ' s/ bipeado</span></div></div>').join('') +
+    items.map(x => '<div class="lv-audpie-card" style="--c:' + x.c + '"><div class="t"><b><i></i>' + x.l + '</b><span class="q">' + N(x.n) + '</span></div><div class="s"><span><b>' + P(des ? 100 * x.n / des : 0) + '</b> de desvíos</span><span><b>' + P(r.bip ? 100 * x.n / r.bip : null) + '</b> s/ bipeado</span></div></div>').join('') +
     '</div></div><div class="lv-audpie-foot">TOTAL · ' + N(des) + ' desvíos sobre ' + N(r.bip) + ' bipeados auditados = ' + P(pDesBip) + '</div></div>' +
     '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyAudPie">📋 Copiar imagen</button><span id="lvCopyAudPieMsg" class="muted"></span></div></section>';
 }

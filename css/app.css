@@ -1293,3 +1293,17 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-audpie-chart .lv-audpie-pie{width:142px}
 .lv-audpie-chart .lv-audpie-pie>div{font-size:21px}
 @container (min-width:500px){.lv-audpie-kpis{grid-template-columns:repeat(4,1fr)}.lv-audpie-body{grid-template-columns:300px minmax(0,1fr)}}
+/* textos de la torta siempre dentro de su cuadrito */
+.lv-audpie-card{overflow:hidden}
+.lv-audpie-card .t b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lv-audpie-card .s{display:grid;grid-template-columns:1fr 1fr;gap:4px;white-space:normal;font-size:10px;line-height:1.2}
+.lv-audpie-card .s span{min-width:0}
+.lv-audpie-card .s span:last-child{text-align:right}
+.lv-audpie-card .s b{display:block;font-size:13px;color:#fff;overflow:visible}
+.lv-audpie-label{overflow:hidden}
+.lv-audpie-label span{overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.lv-audpie-kpis>div{overflow:hidden}
+.lv-audpie-kpis span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* si el cuadro es angosto: torta arriba y tarjetas 2 × 2 abajo */
+@container (max-width:639px){.lv-audpie-body{grid-template-columns:1fr!important}.lv-audpie-chart{margin:auto}.lv-audpie-cards{grid-template-columns:1fr 1fr}}
+@container (max-width:380px){.lv-audpie-cards{grid-template-columns:1fr}}
