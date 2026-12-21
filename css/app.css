@@ -1226,3 +1226,6 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .cortes-box td.vb-pct{background:#cbd5e1!important;color:#0f172a!important}
 .cortes-box tr.vb-post td{background:#334155}
 .cortes-box tr.vb-post td:first-child{background:#7c2d12;color:#fff}
+.lv-cortes-filter{display:flex;justify-content:center;align-items:center;gap:10px;margin:0 0 6px}
+.lv-cortes-filter label{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;font-size:13px;font-weight:700}
+.lv-cortes-filter select{width:auto;padding:3px 6px;font-size:13px}

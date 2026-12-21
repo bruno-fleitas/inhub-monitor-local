@@ -40,7 +40,8 @@ const LS = {
   hist: 'live_inhub_hist_' + SITE,   // inhub neto por día operativo (para % auditado)
   mlf: 'live_mlf_' + SITE,           // ocupación MLF leída por HU { hu: [porcentaje, leído_ms] }
   dims: 'live_bo_dims',              // medidas del back office { shipment: [largo, ancho, alto, peso_g] }
-  cmp: 'live_cmp_' + SITE            // bitácora FOS vs TMS por día operativo { día: [filas] }
+  cmp: 'live_cmp_' + SITE,           // bitácora FOS vs TMS por día operativo { día: [filas] }
+  cortes: 'live_cortes_' + SITE      // rango de los cortes horarios { from, to }
 };
 const EXC_URL = './workers/exclusion.worker.js?v=live-4';
 
@@ -863,18 +864,22 @@ function paintVeh() {
 }
 
 // ---------- Cortes horarios en vivo (EasyDocking): pre 14 / 16 / 18 / 20 y post 20 ----------
-// Igual que el Reporte gerencial: pre N = desde la hora de inicio hasta las N (sin incluirla), acumulado;
-// post 20 = desde las 20:00 en adelante. % paquetes sobre el proyectado; % vehículos sobre el total del día.
+// Igual que el Reporte gerencial: pre N = desde «Desde» (la hora de inicio, por defecto) hasta las N (sin incluirla),
+// acumulado; post 20 = desde las 20:00 hasta «Hasta». Los dos se eligen arriba del cuadro y quedan guardados. % paquetes sobre el proyectado; % vehículos sobre el total del día.
 function paintCortes() {
   const r = live.ed; if (!r?.byHour) return '';
-  const st = adj().startHour, pk = r.byHour, vh = r.vehiclesByHour || [], fc = projection();
+  const cfg = lsGet(LS.cortes, {}) || {}, okH = v => Number.isInteger(v) && v >= 0 && v <= 23;
+  const st = okH(cfg.from) ? cfg.from : adj().startHour, to = okH(cfg.to) ? Math.max(cfg.to, st) : 23;
+  const pk = r.byHour, vh = r.vehiclesByHour || [], fc = projection();
   const P = h => Number(pk[h]) || 0, V = h => Number(vh[h]?.veh) || 0;
-  const rango = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
+  const rango = (a, b) => Array.from({ length: Math.max(0, Math.min(b, to + 1) - a) }, (_, i) => a + i); // b sin incluir, nunca después de «Hasta»
   const totV = sum(rango(st, 24), V);
-  const cortes = [['Pre 14', rango(st, 14)], ['Pre 16', rango(st, 16)], ['Pre 18', rango(st, 18)], ['Pre 20', rango(st, 20)], ['Post 20', rango(20, 24)]];
+  const cortes = [['Pre 14', rango(st, 14)], ['Pre 16', rango(st, 16)], ['Pre 18', rango(st, 18)], ['Pre 20', rango(st, 20)], ['Post 20', rango(Math.max(20, st), 24)]];
+  const opt = sel => Array.from({ length: 24 }, (_, h) => '<option value="' + h + '"' + (h === sel ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('');
   const pc = (n, d) => d > 0 ? (100 * n / d).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : '—';
   const now = new Date().toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
-  return '<section class="lv-veh"><div class="veh-box cortes-box" id="lvCortesBox"><div class="veh-title">Cortes horarios · EasyDocking · ' + now + '</div><table>' +
+  return '<section class="lv-veh"><div class="lv-cortes-filter"><label>Desde <select id="lvCortesFrom">' + opt(st) + '</select></label><label>Hasta <select id="lvCortesTo">' + opt(to) + '</select></label>' + (okH(cfg.from) || okH(cfg.to) ? '<button type="button" class="smallbtn ghost" id="lvCortesReset">Restablecer</button>' : '') + '</div>' +
+    '<div class="veh-box cortes-box" id="lvCortesBox"><div class="veh-title">Cortes horarios · ' + String(st).padStart(2, '0') + ':00 a ' + String(to).padStart(2, '0') + ':59 · ' + now + '</div><table>' +
     '<tr><th></th><th>Paquetes</th><th>% proyect.</th><th>Vehículos</th><th>% vehíc.</th></tr>' +
     cortes.map(([l, hs]) => { const p = sum(hs, P), v = sum(hs, V); return '<tr' + (l === 'Post 20' ? ' class="vb-post"' : '') + '><td>' + l + '</td><td>' + N(p) + '</td><td class="vb-pct">' + pc(p, fc) + '</td><td>' + N(v) + '</td><td class="vb-pct">' + pc(v, totV) + '</td></tr>'; }).join('') +
     '</table></div><div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyCortes">📋 Copiar imagen</button><span id="lvCopyCortesMsg" class="muted"></span></div></section>';
@@ -1159,6 +1164,10 @@ function paint() {
   const cl = $('lvCmpClear'); if (cl) cl.onclick = () => { if (confirm('¿Borrar la bitácora de este día operativo?')) { cmpSave([]); paint(); } };
   document.querySelectorAll('[data-cmp-del]').forEach(b => b.onclick = () => { const r = cmpRows(); r.splice(Number(b.dataset.cmpDel), 1); cmpSave(r); paint(); });
   const cpS = $('lvCopySpr'); if (cpS) cpS.onclick = () => copyElementImage($('lvSprBox'), $('lvCopySprMsg'), 'spr_en_vivo');
+  const cf1 = $('lvCortesFrom'), cf2 = $('lvCortesTo');
+  if (cf1) cf1.onchange = () => { lsSet(LS.cortes, { ...(lsGet(LS.cortes, {}) || {}), from: Number(cf1.value) }); setTimeout(paint, 0); };
+  if (cf2) cf2.onchange = () => { lsSet(LS.cortes, { ...(lsGet(LS.cortes, {}) || {}), to: Number(cf2.value) }); setTimeout(paint, 0); };
+  const cfr = $('lvCortesReset'); if (cfr) cfr.onclick = () => { lsSet(LS.cortes, {}); paint(); };
   const cco = $('lvCopyCortes'); if (cco) cco.onclick = () => copyElementImage($('lvCortesBox'), $('lvCopyCortesMsg'), 'cortes_horarios');
   const mf = $('lvMlfFold'); if (mf) mf.ontoggle = () => { live.mlfOpen = mf.open; };
   const cmx = $('lvCopyMix'); if (cmx) cmx.onclick = () => copyElementImage($('lvMixBox'), $('lvCopyMixMsg'), 'mix_paquetes');
