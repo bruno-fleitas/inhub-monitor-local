@@ -1125,7 +1125,7 @@ function paint() {
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
-    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintSpr() + paintConectados() + paintVeh() + paintCortes() + '</div><div class="lv-right">' + paintHuControl() + paintMixLive() + paintVolCpt() + '</div></div>' +
+    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintSpr() + paintMixLive() + paintVeh() + paintCortes() + '</div><div class="lv-right">' + paintHuControl() + paintConectados() + paintVolCpt() + '</div></div>' +
     paintAudit() +
     paintBitacora() +
     (api()?.tmsHus ? '<details class="lv-fold" id="lvMlfFold"' + (live.mlfOpen ? ' open' : '') + '><summary>HUs en vivo · MLF (TMS) · tocá para ver u ocultar</summary>' + paintMlf() + '</details>' : '') +
