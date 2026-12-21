@@ -1176,3 +1176,5 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-left .lv-cb b{font-size:22px}
 .lv-left .lv-cb-table{border-spacing:3px}
 .lv-left .lv-cb-table td{padding:4px 8px;font-size:12.5px}
+.lv-green{display:inline-flex;align-items:center;gap:6px;margin-right:10px;font-size:13px;font-weight:700;color:#e5e7eb}
+.lv-green input{width:72px;padding:4px 6px;font-weight:800}

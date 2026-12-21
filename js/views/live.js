@@ -695,7 +695,7 @@ function usersByCpt() {
 }
 function huViewData() {
   const h = huRowsFos(); if (!h) return null;
-  const obj = Number(huConfig(SITE).objective) || 65, u = usersByCpt(), mode = hucfg().mode;
+  const obj = hucfg().green, u = usersByCpt(), mode = hucfg().mode;
   const av = x => x.etiquetado ? pct(x.abierto + x.cerrado, x.etiquetado) : 0;
   const users = cpt => u ? (u.m.get(String(cpt)) ?? 0) : null;
   const totalUsers = u ? (mode === 'byCpt' ? u.dup : u.uniq) : null;
@@ -725,7 +725,7 @@ function paintHuControl() {
     '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td>' + pctTd(t) + '<td>100,00%</td><td>' + ub(v.totalUsers) + '</td>' + lc(v.liveTotal) + '</tr></table></div>' +
     (v.hasLive ? '<p class="lv-oc-foot">Users en vivo (TMS): usuarios con movimiento en alguna HU en los últimos ' + (v.lu ? v.lu.mins : 10) + ' min' + (v.lu ? '' : ' · tocá «Conectar TMS»') + '. Es solo para ver en pantalla: la imagen copiada lleva la columna del CSV.</p>' : '') +
     '<p class="lv-oc-foot">Piezas: FOS en vivo (día de CPT ' + esc(v.day) + '). Users activos: ' + (v.u ? 'CSV TMS cargado, actividad hasta ' + new Date(v.u.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) + ' · total ' + (v.mode === 'byCpt' ? 'con duplicados (por CPT)' : 'sin duplicados') : 'cargá el TMS de Soldati para verlos') + '. Colores según «Verde desde» (' + pf.format(v.obj) + '%).</p>' +
-    '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button><span id="lvCopyHuMsg" class="muted"></span></div></section>';
+    '<div class="lv-oc-actions"><label class="lv-green">Verde desde <input id="lvHuGreen" type="number" min="0" max="100" step="0.5" value="' + hucfg().green + '"> %</label><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button><span id="lvCopyHuMsg" class="muted"></span></div></section>';
 }
 // Imagen del Control HU (mismo contenido que el panel), pensada para leerse en WhatsApp:
 // letras grandes y los totales resaltados en amarillo.
@@ -799,7 +799,8 @@ function hucfg() {
     targetTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(c.targetTime || '') ? c.targetTime : (base.targetTime || '22:00'),
     prod: Math.max(1, numOr(c.prod, base.prod || 190)),
     mode: (c.mode || base.connectedMode) === 'byCpt' ? 'byCpt' : 'unique',
-    manual: Math.max(0, Math.round(numOr(c.manual, 0)))
+    manual: Math.max(0, Math.round(numOr(c.manual, 0))),
+    green: Math.max(0, Math.min(100, numOr(c.green, base.objective ?? 65)))
   };
 }
 const saveHucfg = patch => lsSet(LS.hucfg, { ...(lsGet(LS.hucfg, {}) || {}), ...patch });
@@ -1092,7 +1093,7 @@ function paint() {
   const ci = $('lvCopyImg'); if (ci) ci.onclick = copySpeedImage;
   const ch = $('lvCopyHu'); if (ch) ch.onclick = copyHuImage;
   const bind = (id, key, conv) => { const el = $(id); if (el) el.onchange = () => { saveHucfg({ [key]: conv(el.value) }); setTimeout(paint, 0); }; };
-  bind('lvHuPct', 'targetPct', Number); bind('lvHuTime', 'targetTime', v => v); bind('lvHuProd', 'prod', Number);
+  bind('lvHuGreen', 'green', Number); bind('lvHuPct', 'targetPct', Number); bind('lvHuTime', 'targetTime', v => v); bind('lvHuProd', 'prod', Number);
   bind('lvHuMode', 'mode', v => v); bind('lvHuManual', 'manual', v => Math.max(0, Math.round(Number(v) || 0)));
   const ct = $('lvCopyTxt'); if (ct) ct.onclick = copySpeedText;
   const ad = $('lvAudDays'); if (ad) ad.onchange = () => { live.audDays = Number(ad.value); setTimeout(paint, 0); };

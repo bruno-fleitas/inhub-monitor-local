@@ -51,6 +51,8 @@ PLAN VS REAL · VEHÍCULOS (CUADRO PARA WHATSAPP)
 - En el monitor en vivo, debajo de las velocidades: el mismo cuadro para Soldati con el real de
   EasyDocking en vivo.
 - Conectados (más compacto) quedó a la izquierda, debajo del cuadro de vehículos.
+- "Verde desde %" (abajo del Control HU, al lado de Copiar imagen): define cuándo el % Avance sale en
+  verde o en rojo, en pantalla y en la imagen. Queda guardado en la PC.
 - A la derecha: el Control HU en cuadritos (totales en amarillo, % avance verde o rojo según
   "Verde desde") y debajo "Conectados" (actuales, necesarios, brecha y el detalle), con su
   "Copiar imagen". El objetivo, la hora, la productividad y los conectados a mano se ajustan en
