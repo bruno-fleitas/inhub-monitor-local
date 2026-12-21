@@ -50,6 +50,7 @@ PLAN VS REAL · VEHÍCULOS (CUADRO PARA WHATSAPP)
   (Soldati, con EasyDocking conectado en el monitor en vivo). Se actualiza cada minuto.
 - En el monitor en vivo, debajo de las velocidades: el mismo cuadro para Soldati con el real de
   EasyDocking en vivo.
+- Conectados (más compacto) quedó a la izquierda, debajo del cuadro de vehículos.
 - A la derecha: el Control HU en cuadritos (totales en amarillo, % avance verde o rojo según
   "Verde desde") y debajo "Conectados" (actuales, necesarios, brecha y el detalle), con su
   "Copiar imagen". El objetivo, la hora, la productividad y los conectados a mano se ajustan en
@@ -63,7 +64,7 @@ VIERNES: DÍAS DEL FOS (VIERNES + SÁBADO + DOMINGO + LUNES)
 - "Control HU con los días siguientes": agrega los CPT del lunes como filas aparte ("lun 00").
 
 SPR EN VIVO
-- En el monitor en vivo, debajo del cuadro de vehículos: la tabla "SPR por hora y tipo de vehículo"
+- En el monitor en vivo, a lo ancho debajo de velocidades / vehículos / Control HU: la tabla "SPR por hora y tipo de vehículo"
   (igual que en Curvas) con EasyDocking en vivo, desde la hora de inicio hasta la hora en curso, y
   "Copiar imagen" (la imagen sale con todas las horas aunque en pantalla haya que desplazarse).
 

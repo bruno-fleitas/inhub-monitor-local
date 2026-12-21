@@ -1165,3 +1165,14 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-sprm-box th,.lv-sprm-box td{padding:5px 6px;font-size:13px}
 .lv-sprm-box thead th{font-size:11.5px}
 .lv-sprm-box tbody th{min-width:84px}
+/* SPR en vivo a lo ancho; Conectados más compacto en la columna izquierda */
+.lv-sprm{margin:12px 0}
+.lv-sprm .lv-sprm-box th,.lv-sprm .lv-sprm-box td{padding:6px 8px;font-size:15px}
+.lv-sprm .lv-sprm-box thead th{font-size:13px}
+.lv-left .lv-conbox{padding:10px}
+.lv-left .lv-cb-title{font-size:14px;padding-bottom:5px;margin-bottom:6px}
+.lv-left .lv-cb{padding:5px 6px}
+.lv-left .lv-cb span{font-size:11px}
+.lv-left .lv-cb b{font-size:22px}
+.lv-left .lv-cb-table{border-spacing:3px}
+.lv-left .lv-cb-table td{padding:4px 8px;font-size:12.5px}

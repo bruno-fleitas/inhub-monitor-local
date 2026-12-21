@@ -1070,7 +1070,8 @@ function paint() {
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
-    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintVeh() + paintSpr() + '</div><div class="lv-right">' + paintHuControl() + paintConectados() + '</div></div>' +
+    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintVeh() + paintConectados() + '</div><div class="lv-right">' + paintHuControl() + '</div></div>' +
+    paintSpr() +
     paintBitacora() +
     paintMlf() +
     paintAudit() +
