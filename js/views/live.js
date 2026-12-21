@@ -726,14 +726,18 @@ function paintHuControl() {
     '<div class="hu-scroll hu-cpt-full"><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>% Share</th><th>Users activos</th>' + lh + '</tr>' +
     v.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td>' + pctTd(x) + '<td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td><td>' + ub(v.users(x.cpt)) + '</td>' + lc(v.liveUsers(x.cpt)) + '</tr>').join('') +
     '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td>' + pctTd(t) + '<td>100,00%</td><td>' + ub(v.totalUsers) + '</td>' + lc(v.liveTotal) + '</tr></table></div>' +
-    '<div class="lv-oc-actions"><label class="lv-green">Verde desde <input id="lvHuGreen" type="number" min="0" max="100" step="0.5" value="' + hucfg().green + '"> %</label><label class="lv-green">% grande verde desde <input id="lvHuBigGreen" type="number" min="0" max="100" step="0.1" value="' + hucfg().bigGreen + '"> %</label><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button><span id="lvCopyHuMsg" class="muted"></span></div></section>';
+    '<div class="lv-oc-actions"><label class="lv-green">Verde desde <input id="lvHuGreen" type="number" min="0" max="100" step="0.5" value="' + hucfg().green + '"> %</label><label class="lv-green">% grande verde desde <input id="lvHuBigGreen" type="number" min="0" max="100" step="0.1" value="' + hucfg().bigGreen + '"> %</label><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button>' + (v.hasLive ? '<button class="smallbtn primary" id="lvCopyHuLive">📋 Copiar imagen con conectados en vivo</button>' : '') + '<span id="lvCopyHuMsg" class="muted"></span></div></section>';
 }
 // Imagen del Control HU (mismo contenido que el panel), pensada para leerse en WhatsApp:
 // letras grandes y los totales resaltados en amarillo.
-function huCanvas() {
+function huCanvas(liveCol = false) {
   // Imagen del Control HU con el mismo formato que la pantalla (cuadritos violeta, totales en amarillo,
   // % avance verde o rojo según «Verde desde»). No lleva la columna «En vivo (TMS)».
   const v = huViewData(); if (!v) return null;
+  if (liveCol && !v.lu) return null;
+  // liveCol: la columna de usuarios sale del TMS en vivo (en lugar del CSV)
+  const uAir = liveCol ? v.lu.air : v.u ? v.u.air : null, uCpt = cpt => liveCol ? v.liveUsers(cpt) : v.users(cpt), uTot = liveCol ? v.liveTotal : v.totalUsers;
+  const uHead = liveCol ? 'En vivo (TMS)' : 'Users activos';
   const sc = 2, W = 1100, M = 18, G = 5, rh = 44, sh = 50, t = v.tot, a = v.air, P2 = x => pf.format(x) + '%', uN = x => x == null ? '—' : nf.format(x);
   // paleta del tablero OCASA: negro, bordes celestes, encabezados grises, filas alternadas negro / azul
   const BG = '#000000', CELL = '#0d0d0d', ALT = '#1f2b3d', ALTT = '#6fa8dc', HEAD = '#d9d9d9', CYAN = '#00e5ff', YEL = '#ffd400', OK = '#00b050', BAD = '#ff5050', AIR = '#7030a0', SW = 720;
@@ -778,17 +782,22 @@ function huCanvas() {
   const pctOf = x => ({ t: P2(v.av(x)), ok: good(x) });
   if (v.showAir) {
     txt('Armado de HU · MELI Air', W / 2, y + 10, { size: 18, color: '#ffe699' }); y += 26;
-    y = table([['CPT', 100], ['Etiquetado', 145], ['HU-Abierto', 145], ['HU-Cerrado', 145], ['Pend. HU', 130], ['% Avance', 155], ['Users activos', 145]],
-      [{ air: true, cells: ['00:00', nf.format(a.etiquetado), nf.format(a.abierto), nf.format(a.cerrado), nf.format(a.pendiente), pctOf(a), uN(v.u ? v.u.air : null)] }], y) + 8;
+    y = table([['CPT', 100], ['Etiquetado', 145], ['HU-Abierto', 145], ['HU-Cerrado', 145], ['Pend. HU', 130], ['% Avance', 155], [uHead, 145]],
+      [{ air: true, cells: ['00:00', nf.format(a.etiquetado), nf.format(a.abierto), nf.format(a.cerrado), nf.format(a.pendiente), pctOf(a), uN(uAir)] }], y) + 8;
   }
   box(M, y, W - 2 * M, 42, CELL, '#555'); txt('CONTROL - CPT / XD', W / 2, y + 21, { size: 20 }); y += 56;
   txt('Armado de HU · General (sin MELI Air)', W / 2, y, { size: 18, color: '#ffe699' }); y += 20;
-  table([['CPT', 88], ['Etiquetado', 140], ['HU-Abierto', 135], ['HU-Cerrado', 135], ['Pend. HU', 120], ['% Avance', 145], ['% Share', 115], ['Users activos', 135]],
-    [...v.rows.map(x => ({ cells: [String(x.cpt), nf.format(x.etiquetado), nf.format(x.abierto), nf.format(x.cerrado), nf.format(x.pendiente), pctOf(x), P2(pct(x.etiquetado, t.etiquetado)), uN(v.users(x.cpt))] })),
-     { total: true, cells: ['Total', nf.format(t.etiquetado), nf.format(t.abierto), nf.format(t.cerrado), nf.format(t.pendiente), pctOf(t), '100,00%', uN(v.totalUsers)] }], y);
+  table([['CPT', 88], ['Etiquetado', 140], ['HU-Abierto', 135], ['HU-Cerrado', 135], ['Pend. HU', 120], ['% Avance', 145], ['% Share', 115], [uHead, 135]],
+    [...v.rows.map(x => ({ cells: [String(x.cpt), nf.format(x.etiquetado), nf.format(x.abierto), nf.format(x.cerrado), nf.format(x.pendiente), pctOf(x), P2(pct(x.etiquetado, t.etiquetado)), uN(uCpt(x.cpt))] })),
+     { total: true, cells: ['Total', nf.format(t.etiquetado), nf.format(t.abierto), nf.format(t.cerrado), nf.format(t.pendiente), pctOf(t), '100,00%', uN(uTot)] }], y);
   return c;
 }
 const copyHuImage = () => { const c = huCanvas(); if (c) copyCanvas(c, 'lvCopyHuMsg', 'control_hu'); };
+const copyHuImageLive = () => {
+  const c = huCanvas(true);
+  if (c) copyCanvas(c, 'lvCopyHuMsg', 'control_hu_en_vivo');
+  else { const m = $('lvCopyHuMsg'); if (m) m.textContent = 'Sin conectados en vivo: tocá «Conectar TMS».'; }
+};
 
 // ---------- conectados necesarios (como «Datos operativos» de Control HU) ----------
 // Avance: FOS en vivo. Conectados: CSV de TMS de Soldati cargado (sin duplicados / por CPT) o número manual.
@@ -976,6 +985,24 @@ function audData() {
 }
 // Torta de desvíos de auditoría (columna izquierda). Día elegible; % desvío = desvíos ÷ bipeado auditado.
 const AUD_PIE = [['Faltante', 'Faltante', '#ff5c5c'], ['Sobrante', 'Sobrante', '#ffad18'], ['Cruzado', 'Cruzados', '#58a6ff'], ['Sin manifestar', 'Sin manifestar', '#b18cff']];
+// Etiquetas con línea guía (nombre, cantidad y %) alrededor de la torta, como la de vehículos.
+function audPieLabels(items, des) {
+  if (!des) return '';
+  // en píxeles sobre el cuadro fijo de la torta (340 × 230; centro 170,115; radio 75)
+  const W = 340, H = 230, cx = 170, cy = 115, LH = 54;
+  const vis = items.filter(x => x.n); let acc = 0;
+  const L = vis.map(x => { const a = (acc + x.n / 2) / des * Math.PI * 2 - Math.PI / 2; acc += x.n; return { x, a, right: Math.cos(a) >= 0, y: cy + 92 * Math.sin(a) }; });
+  for (const side of [true, false]) { // separa las etiquetas de cada lado para que no se pisen
+    const g = L.filter(l => l.right === side).sort((p, q) => p.y - q.y);
+    for (let i = 0; i < g.length; i++) g[i].y = Math.max(LH / 2, Math.min(H - LH / 2, i ? Math.max(g[i].y, g[i - 1].y + LH) : g[i].y));
+    for (let i = g.length - 2; i >= 0; i--) g[i].y = Math.min(g[i].y, g[i + 1].y - LH);
+  }
+  return '<svg class="lv-audpie-leader" viewBox="0 0 ' + W + ' ' + H + '">' + L.map(({ x, a, right, y }) => {
+    const px = cx + 79 * Math.cos(a), py = cy + 79 * Math.sin(a), x2 = cx + 86 * Math.cos(a), y2 = cy + 86 * Math.sin(a), x3 = right ? W - 82 : 82;
+    return '<path d="M ' + px.toFixed(1) + ' ' + py.toFixed(1) + ' L ' + x2.toFixed(1) + ' ' + y2.toFixed(1) + ' L ' + x3 + ' ' + y.toFixed(1) + '" stroke="' + x.c + '" stroke-width="1.3" fill="none"/><circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="3.5" fill="#fff" stroke="' + x.c + '" stroke-width="2"/>';
+  }).join('') + '</svg>' + L.map(({ x, right, y }) =>
+    '<div class="lv-audpie-label" style="--c:' + x.c + ';' + (right ? 'right:0' : 'left:0') + ';top:' + y.toFixed(1) + 'px"><span>' + x.l + '</span><b>' + N(x.n) + '</b><em>' + pf.format(100 * x.n / des) + '%</em></div>').join('');
+}
 function paintAudPie() {
   if (!gsAvailable()) return '';
   const v = audData(); if (!v || !v.rows.length) return '';
@@ -991,7 +1018,7 @@ function paintAudPie() {
   return '<section class="lv-audpie-wrap"><div class="lv-cortes-filter" data-snap-hide><label>Día <select id="lvAudPieDay">' + v.rows.map(x => opt(x.d, dmy(x.d))).join('') + opt('*', 'Período (' + (live.audDays ? 'últ. ' + live.audDays : 'todos') + ')') + '</select></label></div>' +
     '<div class="lv-audpie" id="lvAudPie"><div class="lv-audpie-head"><div><h3>Desvíos de auditoría · PLO Soldati</h3><p>' + title + ' · Google Sheets</p></div></div>' +
     '<div class="lv-audpie-kpis"><div><span>Bipeado auditado</span><b>' + N(r.bip) + '</b></div><div><span>% auditado s/ inhub</span><b>' + P(r.pAud) + '</b></div><div><span>Total desvíos</span><b>' + N(des) + '</b></div><div class="lv-audpie-main ' + (des ? 'bad' : 'ok') + '"><span>% desvío s/ bipeado</span><b>' + P(pDesBip) + '</b></div></div>' +
-    '<div class="lv-audpie-body"><div class="lv-audpie-pie" style="background:conic-gradient(' + grad + ')"><div>' + N(des) + '<small>desvíos</small></div></div><div class="lv-audpie-cards">' +
+    '<div class="lv-audpie-body"><div class="lv-audpie-chart"><div class="lv-audpie-pie" style="background:conic-gradient(' + grad + ')"><div>' + N(des) + '<small>desvíos</small></div></div>' + audPieLabels(items, des) + '</div><div class="lv-audpie-cards">' +
     items.map(x => '<div class="lv-audpie-card" style="--c:' + x.c + '"><b><i></i>' + x.l + '</b><span class="q">' + N(x.n) + '</span><span class="p">' + P(des ? 100 * x.n / des : 0) + '<small>de desvíos</small></span><span class="p">' + P(r.bip ? 100 * x.n / r.bip : null) + '<small>s/ bipeado</small></span></div>').join('') +
     '</div></div><div class="lv-audpie-foot">TOTAL · ' + N(des) + ' desvíos sobre ' + N(r.bip) + ' bipeados auditados = ' + P(pDesBip) + '</div></div>' +
     '<div class="lv-oc-actions"><button class="smallbtn primary" id="lvCopyAudPie">📋 Copiar imagen</button><span id="lvCopyAudPieMsg" class="muted"></span></div></section>';
@@ -1167,6 +1194,7 @@ function paint() {
   const e3 = $('lvExpShip'); if (e3) e3.onclick = exportarShipments;
   const ci = $('lvCopyImg'); if (ci) ci.onclick = copySpeedImage;
   const ch = $('lvCopyHu'); if (ch) ch.onclick = copyHuImage;
+  const chl = $('lvCopyHuLive'); if (chl) chl.onclick = copyHuImageLive;
   const bind = (id, key, conv) => { const el = $(id); if (el) el.onchange = () => { saveHucfg({ [key]: conv(el.value) }); setTimeout(paint, 0); }; };
   bind('lvHuGreen', 'green', Number); bind('lvHuBigGreen', 'bigGreen', Number); bind('lvHuPct', 'targetPct', Number); bind('lvHuTime', 'targetTime', v => v); bind('lvHuProd', 'prod', Number);
   bind('lvHuMode', 'mode', v => v); bind('lvHuManual', 'manual', v => Math.max(0, Math.round(Number(v) || 0)));

@@ -1238,7 +1238,7 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-audpie-kpis span{display:block;font-size:10px;letter-spacing:.5px;font-weight:700;color:#92a8c5;text-transform:uppercase}
 .lv-audpie-kpis b{font-size:21px;color:#fff}
 .lv-audpie-kpis .lv-audpie-main{border:2px solid #ffd400}.lv-audpie-kpis .lv-audpie-main b{color:#ffd400;font-size:24px}
-.lv-audpie-body{display:grid;grid-template-columns:214px 1fr;gap:16px;align-items:center;padding:4px 0}
+.lv-audpie-body{display:grid;grid-template-columns:340px 1fr;gap:12px;align-items:center;padding:4px 0}
 .lv-audpie-pie{width:190px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;margin:auto;box-shadow:0 0 0 5px #243752,0 10px 30px #0004}
 .lv-audpie-pie>div{width:50%;aspect-ratio:1;border-radius:50%;background:#101b30;display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:26px;font-weight:800;box-shadow:0 0 0 4px #101b30}
 .lv-audpie-pie small{font-size:11px;font-weight:500;color:#aabbd4}
@@ -1251,3 +1251,18 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-audpie-card .p small{font-size:10px;font-weight:600;color:#92a8c5}
 .lv-audpie-foot{text-align:right;font-weight:700;color:#cbd8eb;border-top:1px solid #2b3d55;margin-top:12px;padding-top:8px;font-size:13px}
 .lv-audpie-wrap{margin-top:12px}
+.lv-audpie-chart{position:relative;height:230px;display:grid;place-items:center}
+.lv-audpie-chart .lv-audpie-pie{width:150px;z-index:1}
+.lv-audpie-chart .lv-audpie-pie>div{font-size:22px}
+.lv-audpie-leader{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.lv-audpie-label{position:absolute;z-index:3;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;padding:3px 8px;border-radius:7px;background:#182840;border:1px solid var(--c);box-shadow:0 4px 12px #0004;line-height:1.15;min-width:70px}
+.lv-audpie-label span{color:var(--c);font-size:11px;font-weight:800;white-space:nowrap}
+.lv-audpie-label b{color:#fff;font-size:15px}.lv-audpie-label em{font-style:normal;color:var(--c);font-weight:800;font-size:12px}
+.lv-audpie-card{grid-template-columns:1.3fr .6fr 1fr 1fr;padding:7px 10px;gap:6px}
+.lv-audpie-card b{font-size:13px}.lv-audpie-card .q{font-size:18px}.lv-audpie-card .p{font-size:14px}
+.lv-oc-actions .smallbtn+.smallbtn{margin-left:6px}
+.lv-audpie-chart{width:340px;height:230px}
+.lv-audpie-label{width:82px;min-width:0;box-sizing:border-box;padding:3px 4px}
+.lv-audpie-card b{white-space:nowrap}
+.lv-audpie-card{grid-template-columns:auto .5fr 1fr 1fr}
+.lv-audpie-chart .lv-audpie-leader{z-index:2}

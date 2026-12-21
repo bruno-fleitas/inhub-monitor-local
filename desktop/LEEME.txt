@@ -144,5 +144,11 @@ Para actualizar a una versión nueva: reemplazá la carpeta completa (lo guardad
 TORTA DE DESVÍOS DE AUDITORÍA (MONITOR EN VIVO, ABAJO A LA IZQUIERDA)
 - Sale de la planilla de auditorías (Google). Arriba: bipeado auditado, % auditado sobre el inhub,
   total de desvíos y % desvío sobre bipeado (faltantes + sobrantes + cruzados + sin manifestar ÷ bipeado).
-- La torta reparte los desvíos por tipo con cantidad, % de los desvíos y % sobre el bipeado.
+- La torta reparte los desvíos por tipo con cantidad, % de los desvíos y % sobre el bipeado; cada
+  porción tiene su etiqueta con línea (tipo, cantidad y %).
 - Arriba del cuadro se elige el día o el período; tiene su botón «Copiar imagen».
+
+COPIAR IMAGEN DEL CONTROL HU EN VIVO
+- «Copiar imagen»: la de siempre, con «Users activos» del CSV de TMS.
+- «Copiar imagen con conectados en vivo»: la misma imagen pero la columna de usuarios sale del TMS en
+  vivo (columna «En vivo (TMS)» en lugar de «Users activos»). Aparece solo si el TMS está conectado.
