@@ -1288,3 +1288,8 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-audpie-foot{font-size:12px;margin-top:8px;padding-top:6px}
 .lv-audpie{container-type:inline-size}
 @container (max-width:540px){.lv-audpie-body{grid-template-columns:1fr}.lv-audpie-chart{margin:auto}.lv-audpie-kpis{grid-template-columns:repeat(2,1fr)}}
+.lv-audpie-body{grid-template-columns:300px minmax(0,1fr)}
+.lv-audpie-chart{width:300px;height:220px}
+.lv-audpie-chart .lv-audpie-pie{width:142px}
+.lv-audpie-chart .lv-audpie-pie>div{font-size:21px}
+@container (min-width:500px){.lv-audpie-kpis{grid-template-columns:repeat(4,1fr)}.lv-audpie-body{grid-template-columns:300px minmax(0,1fr)}}

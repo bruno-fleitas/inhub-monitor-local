@@ -989,32 +989,88 @@ const AUD_PIE = [['Faltante', 'Faltante', '#ff5c5c'], ['Sobrante', 'Sobrante', '
 function audPieLabels(items, des) {
   if (!des) return '';
   // en píxeles sobre el cuadro fijo de la torta (340 × 230; centro 170,115; radio 75)
-  const W = 290, H = 200, cx = 145, cy = 100, LH = 46;
+  const W = 300, H = 220, cx = 150, cy = 110, LH = 46;
   const vis = items.filter(x => x.n); let acc = 0;
-  const L = vis.map(x => { const a = (acc + x.n / 2) / des * Math.PI * 2 - Math.PI / 2; acc += x.n; return { x, a, right: Math.cos(a) >= 0, y: cy + 80 * Math.sin(a) }; });
+  const L = vis.map(x => { const a = (acc + x.n / 2) / des * Math.PI * 2 - Math.PI / 2; acc += x.n; return { x, a, right: Math.cos(a) >= 0, y: cy + 88 * Math.sin(a) }; });
   for (const side of [true, false]) { // separa las etiquetas de cada lado para que no se pisen
     const g = L.filter(l => l.right === side).sort((p, q) => p.y - q.y);
     for (let i = 0; i < g.length; i++) g[i].y = Math.max(LH / 2, Math.min(H - LH / 2, i ? Math.max(g[i].y, g[i - 1].y + LH) : g[i].y));
     for (let i = g.length - 2; i >= 0; i--) g[i].y = Math.min(g[i].y, g[i + 1].y - LH);
   }
   return '<svg class="lv-audpie-leader" viewBox="0 0 ' + W + ' ' + H + '">' + L.map(({ x, a, right, y }) => {
-    const px = cx + 66 * Math.cos(a), py = cy + 66 * Math.sin(a), x2 = cx + 74 * Math.cos(a), y2 = cy + 74 * Math.sin(a), x3 = right ? W - 70 : 70;
+    const px = cx + 74 * Math.cos(a), py = cy + 74 * Math.sin(a), x2 = cx + 80 * Math.cos(a), y2 = cy + 80 * Math.sin(a), x3 = right ? W - 70 : 70;
     return '<path d="M ' + px.toFixed(1) + ' ' + py.toFixed(1) + ' L ' + x2.toFixed(1) + ' ' + y2.toFixed(1) + ' L ' + x3 + ' ' + y.toFixed(1) + '" stroke="' + x.c + '" stroke-width="1.3" fill="none"/><circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="3.5" fill="#fff" stroke="' + x.c + '" stroke-width="2"/>';
   }).join('') + '</svg>' + L.map(({ x, right, y }) =>
     '<div class="lv-audpie-label" style="--c:' + x.c + ';' + (right ? 'right:0' : 'left:0') + ';top:' + y.toFixed(1) + 'px"><span>' + x.l + '</span><b>' + N(x.n) + '</b><em>' + pf.format(100 * x.n / des) + '%</em></div>').join('');
 }
-function paintAudPie() {
-  if (!gsAvailable()) return '';
-  const v = audData(); if (!v || !v.rows.length) return '';
+function audPieData() {
+  const v = audData(); if (!v || !v.rows.length) return null;
   const day = live.audPieDay === '*' ? '*' : v.rows.some(r => r.d === live.audPieDay) ? live.audPieDay : v.rows[0].d;
   const r = day === '*' ? v.T : v.rows.find(x => x.d === day);
-  const P = x => x == null || !Number.isFinite(x) ? '—' : pf.format(x) + '%';
   const items = AUD_PIE.map(([k, l, c]) => ({ l, c, n: r.est[k] || 0 }));
-  const des = r.des, pDesBip = r.bip ? 100 * des / r.bip : null;
+  const title = day === '*' ? 'últimos ' + (live.audDays || 'todos los') + ' días' : dmy(day);
+  return { v, day, r, items, des: r.des, pDesBip: r.bip ? 100 * r.des / r.bip : null, title };
+}
+// Imagen dibujada a mano (canvas) para que al pegarla quede igual de prolija que en pantalla.
+function audPieCanvas() {
+  const d = audPieData(); if (!d) return null;
+  const { r, items, des, pDesBip, title } = d, P = x => x == null || !Number.isFinite(x) ? '—' : pf.format(x) + '%';
+  const sc = 2, W = 960, H = 600, c = document.createElement('canvas'); c.width = W * sc; c.height = H * sc;
+  const g = c.getContext('2d'); g.scale(sc, sc); g.textBaseline = 'middle';
+  const F = 'Arial', txt = (t, x, y, o = {}) => { g.font = (o.w || 'bold') + ' ' + (o.size || 16) + 'px ' + F; g.fillStyle = o.color || '#fff'; g.textAlign = o.align || 'left'; g.fillText(t, x, y); };
+  const rr = (x, y, w, h, rad, fill, line, lw = 1.5) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, rad); else g.rect(x, y, w, h); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = lw; g.stroke(); } };
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#101c31'); bg.addColorStop(1, '#0d1729');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); rr(4, 4, W - 8, H - 8, 18, bg, '#34455f');
+  txt('Desvíos de auditoría · PLO Soldati', 30, 40, { size: 26 }); txt(title + ' · Google Sheets', 30, 70, { size: 14, w: 'normal', color: '#9aaecb' });
+  g.fillStyle = '#2b3d55'; g.fillRect(30, 90, W - 60, 1);
+  // KPIs
+  const kp = [['BIPEADO AUDITADO', N(r.bip)], ['% AUDITADO S/ INHUB', P(r.pAud)], ['TOTAL DESVÍOS', N(des)], ['% DESVÍO S/ BIPEADO', P(pDesBip), true]];
+  const kw = (W - 60 - 3 * 12) / 4;
+  kp.forEach(([l, val, main], i) => { const x = 30 + i * (kw + 12); rr(x, 106, kw, 78, 10, '#17243a', main ? '#ffd400' : '#33465f', main ? 2.5 : 1.2); txt(l, x + kw / 2, 128, { size: 12, color: '#92a8c5', align: 'center' }); txt(val, x + kw / 2, 160, { size: main ? 30 : 27, color: main ? '#ffd400' : '#fff', align: 'center' }); });
+  // torta
+  const cx = 292, cy = 362, R = 120, Ri = 64;
+  g.beginPath(); g.arc(cx, cy, R + 7, 0, Math.PI * 2); g.fillStyle = '#243752'; g.fill();
+  let a0 = -Math.PI / 2; const lab = [];
+  if (!des) { g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = '#2b3d55'; g.fill(); }
+  for (const x of items) { if (!x.n || !des) continue; const a1 = a0 + x.n / des * Math.PI * 2; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, a0, a1); g.closePath(); g.fillStyle = x.c; g.fill(); const m = (a0 + a1) / 2; lab.push({ x, a: m, right: Math.cos(m) >= 0, y: cy + (R + 40) * Math.sin(m) }); a0 = a1; }
+  g.beginPath(); g.arc(cx, cy, Ri, 0, Math.PI * 2); g.fillStyle = '#101b30'; g.fill(); g.strokeStyle = '#101b30'; g.lineWidth = 6; g.stroke();
+  txt(N(des), cx, cy - 8, { size: 36, align: 'center' }); txt('desvíos', cx, cy + 22, { size: 14, w: 'normal', color: '#aabbd4', align: 'center' });
+  const LH = 66, LW = 106, top = 205, bot = 540;
+  for (const side of [true, false]) {
+    const gr = lab.filter(l => l.right === side).sort((p, q) => p.y - q.y);
+    for (let i = 0; i < gr.length; i++) gr[i].y = Math.max(top + LH / 2, Math.min(bot - LH / 2, i ? Math.max(gr[i].y, gr[i - 1].y + LH) : gr[i].y));
+    for (let i = gr.length - 2; i >= 0; i--) gr[i].y = Math.min(gr[i].y, gr[i + 1].y - LH);
+  }
+  for (const { x, a, right, y } of lab) {
+    const px = cx + (R + 4) * Math.cos(a), py = cy + (R + 4) * Math.sin(a), x2 = cx + (R + 22) * Math.cos(a), y2 = cy + (R + 22) * Math.sin(a);
+    const lx = right ? cx + R + 40 : cx - R - 40 - LW, ex = right ? lx : lx + LW;
+    g.strokeStyle = x.c; g.lineWidth = 2; g.beginPath(); g.moveTo(px, py); g.lineTo(x2, y2); g.lineTo(ex, y); g.stroke();
+    g.beginPath(); g.arc(px, py, 5, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = x.c; g.lineWidth = 2.5; g.stroke();
+    rr(lx, y - LH / 2 + 4, LW, LH - 8, 8, '#182840', x.c, 1.5);
+    txt(x.l, lx + LW / 2, y - 16, { size: 12.5, color: x.c, align: 'center' }); txt(N(x.n), lx + LW / 2, y + 2, { size: 19, align: 'center' }); txt(pf.format(100 * x.n / des) + '%', lx + LW / 2, y + 20, { size: 13, color: x.c, align: 'center' });
+  }
+  // tarjetas
+  const cxL = 584, cw = W - 30 - cxL, ch = 72, cg = 10, cy0 = 214;
+  items.forEach((x, i) => {
+    const y = cy0 + i * (ch + cg);
+    const gr = g.createLinearGradient(cxL, 0, cxL + cw, 0); gr.addColorStop(0, '#192941'); gr.addColorStop(1, '#152238');
+    rr(cxL, y, cw, ch, 10, gr, '#33465f', 1.2); g.fillStyle = x.c; g.fillRect(cxL, y + 2, 5, ch - 4);
+    g.beginPath(); g.arc(cxL + 24, y + 24, 6, 0, Math.PI * 2); g.fillStyle = x.c; g.fill();
+    txt(x.l, cxL + 38, y + 24, { size: 18, color: x.c }); txt(N(x.n), cxL + cw - 16, y + 24, { size: 24, align: 'right' });
+    txt(P(des ? 100 * x.n / des : 0) + ' de desvíos', cxL + 38, y + 52, { size: 14, color: '#aabbd4' }); txt(P(r.bip ? 100 * x.n / r.bip : null) + ' s/ bipeado', cxL + cw - 16, y + 52, { size: 14, color: '#aabbd4', align: 'right' });
+  });
+  g.fillStyle = '#2b3d55'; g.fillRect(30, 552, W - 60, 1);
+  txt('TOTAL · ' + N(des) + ' desvíos sobre ' + N(r.bip) + ' bipeados auditados = ' + P(pDesBip), W - 30, 575, { size: 16, color: '#cbd8eb', align: 'right' });
+  return c;
+}
+function paintAudPie() {
+  if (!gsAvailable()) return '';
+  const d = audPieData(); if (!d) return '';
+  const { v, day, r, items, des, pDesBip, title } = d;
+  const P = x => x == null || !Number.isFinite(x) ? '—' : pf.format(x) + '%';
   let acc = 0;
   const grad = des ? items.filter(x => x.n).map(x => { const a = acc; acc += 100 * x.n / des; return x.c + ' ' + a + '% ' + acc + '%'; }).join(',') : '#2b3d55 0% 100%';
   const opt = (val, l) => '<option value="' + val + '"' + (val === day ? ' selected' : '') + '>' + l + '</option>';
-  const title = day === '*' ? 'últimos ' + (live.audDays || 'todos los') + ' días' : dmy(day);
   return '<section class="lv-audpie-wrap"><div class="lv-cortes-filter" data-snap-hide><label>Día <select id="lvAudPieDay">' + v.rows.map(x => opt(x.d, dmy(x.d))).join('') + opt('*', 'Período (' + (live.audDays ? 'últ. ' + live.audDays : 'todos') + ')') + '</select></label></div>' +
     '<div class="lv-audpie" id="lvAudPie"><div class="lv-audpie-head"><div><h3>Desvíos de auditoría · PLO Soldati</h3><p>' + title + ' · Google Sheets</p></div></div>' +
     '<div class="lv-audpie-kpis"><div><span>Bipeado auditado</span><b>' + N(r.bip) + '</b></div><div><span>% auditado s/ inhub</span><b>' + P(r.pAud) + '</b></div><div><span>Total desvíos</span><b>' + N(des) + '</b></div><div class="lv-audpie-main ' + (des ? 'bad' : 'ok') + '"><span>% desvío s/ bipeado</span><b>' + P(pDesBip) + '</b></div></div>' +
@@ -1201,7 +1257,7 @@ function paint() {
   const ct = $('lvCopyTxt'); if (ct) ct.onclick = copySpeedText;
   const ad = $('lvAudDays'); if (ad) ad.onchange = () => { live.audDays = Number(ad.value); setTimeout(paint, 0); };
   const ap = $('lvAudPieDay'); if (ap) ap.onchange = () => { live.audPieDay = ap.value; setTimeout(paint, 0); };
-  const apc = $('lvCopyAudPie'); if (apc) apc.onclick = () => copyElementImage($('lvAudPie'), $('lvCopyAudPieMsg'), 'desvios-auditoria');
+  const apc = $('lvCopyAudPie'); if (apc) apc.onclick = () => { const cv = audPieCanvas(); if (cv) copyCanvas(cv, 'lvCopyAudPieMsg', 'desvios_auditoria'); };
   const au = $('lvAudUser'); if (au) au.onchange = () => { live.audUserDay = au.value; setTimeout(paint, 0); };
   const ca = $('lvCopyAud'); if (ca) ca.onclick = () => copyElementImage($('lvAud'), $('lvCopyAudMsg'), 'auditoria_plo');
   const cc = $('lvCopyCon'); if (cc) cc.onclick = () => copyElementImage($('lvConBox'), $('lvCopyConMsg'), 'conectados');
@@ -1310,3 +1366,4 @@ export function initLive() {
   refresh();
   schedule();
 }
+try { window.__lvCanvas = { audPie: audPieCanvas, hu: huCanvas }; } catch { /* solo para pruebas */ }
