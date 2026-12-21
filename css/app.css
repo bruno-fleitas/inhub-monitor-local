@@ -1266,3 +1266,25 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-audpie-card b{white-space:nowrap}
 .lv-audpie-card{grid-template-columns:auto .5fr 1fr 1fr}
 .lv-audpie-chart .lv-audpie-leader{z-index:2}
+/* torta de desvíos compacta (no se sale de la columna) */
+.lv-left,.lv-left>*,.lv-audpie-wrap{min-width:0}
+.lv-audpie{padding:12px 14px;overflow:hidden}
+.lv-audpie-head h3{font-size:17px}
+.lv-audpie-kpis{gap:6px;margin:10px 0}
+.lv-audpie-kpis>div{padding:6px 6px;min-width:0}
+.lv-audpie-kpis span{font-size:9px;letter-spacing:.3px}
+.lv-audpie-kpis b{font-size:18px}.lv-audpie-kpis .lv-audpie-main b{font-size:20px}
+.lv-audpie-body{grid-template-columns:290px minmax(0,1fr);gap:10px}
+.lv-audpie-chart{width:290px;height:200px}
+.lv-audpie-chart .lv-audpie-pie{width:124px}
+.lv-audpie-chart .lv-audpie-pie>div{font-size:19px}
+.lv-audpie-label{width:70px;padding:2px 3px}
+.lv-audpie-label span{font-size:9.5px}.lv-audpie-label b{font-size:13px}.lv-audpie-label em{font-size:11px}
+.lv-audpie-cards{gap:5px;min-width:0}
+.lv-audpie-card{display:block;padding:5px 9px;min-width:0}
+.lv-audpie-card .t{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.lv-audpie-card b{font-size:12.5px}.lv-audpie-card .q{font-size:16px}
+.lv-audpie-card .s{display:flex;justify-content:space-between;gap:6px;font-size:10.5px;font-weight:700;color:#aabbd4;margin-top:1px;white-space:nowrap}
+.lv-audpie-foot{font-size:12px;margin-top:8px;padding-top:6px}
+.lv-audpie{container-type:inline-size}
+@container (max-width:540px){.lv-audpie-body{grid-template-columns:1fr}.lv-audpie-chart{margin:auto}.lv-audpie-kpis{grid-template-columns:repeat(2,1fr)}}
