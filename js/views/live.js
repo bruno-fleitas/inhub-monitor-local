@@ -707,7 +707,7 @@ function huViewData() {
   const lu = api()?.tmsHus ? tmsUsers() : undefined;
   const liveUsers = cpt => lu ? (lu.m.get(String(cpt)) ?? 0) : null;
   const liveTotal = lu ? (mode === 'byCpt' ? lu.dup : lu.uniq) : null;
-  return { ...h, obj, u, mode, av, users, totalUsers, upd, showAir: !adj().excludeAir, lu, liveUsers, liveTotal, hasLive: lu !== undefined };
+  return { ...h, obj, bigObj: hucfg().bigGreen, u, mode, av, users, totalUsers, upd, showAir: !adj().excludeAir, lu, liveUsers, liveTotal, hasLive: lu !== undefined };
 }
 function paintHuControl() {
   const v = huViewData();
@@ -720,13 +720,13 @@ function paintHuControl() {
   const lc = x => v.hasLive ? '<td class="lv-livecol"><span class="lv-ubadge lv-ulive">' + uN(x) + '</span></td>' : '';
   return '<section class="hu-dashboard lv-hudash"><div class="hu-kpi-panel"><table class="hu-summary"><tr class="hu-summary-update"><td colspan="4">Última actualización &nbsp;<span class="hu-update-time">' + v.upd + '</span></td></tr>' +
     '<tr><td>TOTAL Piezas</td><td>' + nf.format(t.etiquetado) + '</td></tr><tr><td>Piezas con HU Abierto</td><td>' + nf.format(t.abierto) + '</td></tr><tr><td>Piezas HU Cerrado</td><td>' + nf.format(t.cerrado) + '</td></tr><tr><td>Piezas Pendientes de HU</td><td>' + nf.format(t.pendiente) + '</td></tr></table>' +
-    '<div class="hu-big ' + huTone(v.av(t), v.obj) + '">' + P2(v.av(t)) + '</div></div>' +
+    '<div class="hu-big ' + huTone(v.av(t), v.bigObj) + '" title="Verde recién desde ' + pf.format(v.bigObj) + '%">' + P2(v.av(t)) + '</div></div>' +
     (v.showAir ? '<section class="hu-air-compact"><h3>Armado de HU · MELI Air</h3><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>Users activos</th>' + lh + '</tr><tr class="hu-air-row"><td>00:00</td><td>' + nf.format(a.etiquetado) + '</td><td>' + nf.format(a.abierto) + '</td><td>' + nf.format(a.cerrado) + '</td><td>' + nf.format(a.pendiente) + '</td>' + pctTd(a) + '<td>' + ub(v.u ? v.u.air : null) + '</td>' + lc(v.lu ? v.lu.air : null) + '</tr></table></section>' : '') +
     '<div class="hu-titlebar">CONTROL - CPT / XD</div><h3>Armado de HU · General (sin MELI Air)</h3>' +
     '<div class="hu-scroll hu-cpt-full"><table class="hu-table"><tr><th>CPT</th><th>Etiquetado</th><th>HU-Abierto</th><th>HU-Cerrado</th><th>Pend. HU</th><th>% Avance</th><th>% Share</th><th>Users activos</th>' + lh + '</tr>' +
     v.rows.map(x => '<tr><td>' + x.cpt + '</td><td>' + nf.format(x.etiquetado) + '</td><td>' + nf.format(x.abierto) + '</td><td>' + nf.format(x.cerrado) + '</td><td class="hu-pend">' + nf.format(x.pendiente) + '</td>' + pctTd(x) + '<td>' + P2(pct(x.etiquetado, t.etiquetado)) + '</td><td>' + ub(v.users(x.cpt)) + '</td>' + lc(v.liveUsers(x.cpt)) + '</tr>').join('') +
     '<tr class="total"><td>Total</td><td>' + nf.format(t.etiquetado) + '</td><td>' + nf.format(t.abierto) + '</td><td>' + nf.format(t.cerrado) + '</td><td>' + nf.format(t.pendiente) + '</td>' + pctTd(t) + '<td>100,00%</td><td>' + ub(v.totalUsers) + '</td>' + lc(v.liveTotal) + '</tr></table></div>' +
-    '<div class="lv-oc-actions"><label class="lv-green">Verde desde <input id="lvHuGreen" type="number" min="0" max="100" step="0.5" value="' + hucfg().green + '"> %</label><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button><span id="lvCopyHuMsg" class="muted"></span></div></section>';
+    '<div class="lv-oc-actions"><label class="lv-green">Verde desde <input id="lvHuGreen" type="number" min="0" max="100" step="0.5" value="' + hucfg().green + '"> %</label><label class="lv-green">% grande verde desde <input id="lvHuBigGreen" type="number" min="0" max="100" step="0.1" value="' + hucfg().bigGreen + '"> %</label><button class="smallbtn primary" id="lvCopyHu">📋 Copiar imagen</button><span id="lvCopyHuMsg" class="muted"></span></div></section>';
 }
 // Imagen del Control HU (mismo contenido que el panel), pensada para leerse en WhatsApp:
 // letras grandes y los totales resaltados en amarillo.
@@ -755,7 +755,7 @@ function huCanvas() {
     y += sh + G;
   });
   const bx = M + SW + 12, bw = W - M - bx, bh = 5 * sh + 4 * G;
-  box(bx, M, bw, bh, good(t) ? OK : BAD, CYAN);
+  box(bx, M, bw, bh, v.av(t) >= v.bigObj ? OK : BAD, CYAN);
   txt('% Avance', bx + bw / 2, M + 38, { size: 21, color: '#fff' });
   txt(P2(v.av(t)), bx + bw / 2, M + bh / 2 + 12, { size: 58, color: '#fff' });
   y = M + bh + 16;
@@ -801,7 +801,8 @@ function hucfg() {
     prod: Math.max(1, numOr(c.prod, base.prod || 190)),
     mode: (c.mode || base.connectedMode) === 'byCpt' ? 'byCpt' : 'unique',
     manual: Math.max(0, Math.round(numOr(c.manual, 0))),
-    green: Math.max(0, Math.min(100, numOr(c.green, base.objective ?? 65)))
+    green: Math.max(0, Math.min(100, numOr(c.green, base.objective ?? 65))),
+    bigGreen: Math.max(0, Math.min(100, numOr(c.bigGreen, 99.5))) // el % grande va aparte: rojo hasta llegar a este valor
   };
 }
 const saveHucfg = patch => lsSet(LS.hucfg, { ...(lsGet(LS.hucfg, {}) || {}), ...patch });
@@ -1145,7 +1146,7 @@ function paint() {
   const ci = $('lvCopyImg'); if (ci) ci.onclick = copySpeedImage;
   const ch = $('lvCopyHu'); if (ch) ch.onclick = copyHuImage;
   const bind = (id, key, conv) => { const el = $(id); if (el) el.onchange = () => { saveHucfg({ [key]: conv(el.value) }); setTimeout(paint, 0); }; };
-  bind('lvHuGreen', 'green', Number); bind('lvHuPct', 'targetPct', Number); bind('lvHuTime', 'targetTime', v => v); bind('lvHuProd', 'prod', Number);
+  bind('lvHuGreen', 'green', Number); bind('lvHuBigGreen', 'bigGreen', Number); bind('lvHuPct', 'targetPct', Number); bind('lvHuTime', 'targetTime', v => v); bind('lvHuProd', 'prod', Number);
   bind('lvHuMode', 'mode', v => v); bind('lvHuManual', 'manual', v => Math.max(0, Math.round(Number(v) || 0)));
   const ct = $('lvCopyTxt'); if (ct) ct.onclick = copySpeedText;
   const ad = $('lvAudDays'); if (ad) ad.onchange = () => { live.audDays = Number(ad.value); setTimeout(paint, 0); };

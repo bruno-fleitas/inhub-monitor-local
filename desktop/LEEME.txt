@@ -135,3 +135,8 @@ ATAJOS
 - F5: recargar · Ctrl+Shift+I: herramientas de diagnóstico.
 
 Para actualizar a una versión nueva: reemplazá la carpeta completa (lo guardado no se pierde).
+
+% GRANDE DE AVANCE (CONTROL HU EN VIVO)
+- El número grande va aparte de los % de la tabla: queda en rojo hasta llegar al valor de
+  «% grande verde desde» (99,5 % por defecto) y recién ahí se pone verde. Los % de la tabla
+  siguen usando «Verde desde». Vale también para la imagen copiada.
