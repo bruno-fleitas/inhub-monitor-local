@@ -1289,7 +1289,13 @@ function deferPaint(host) {
     setTimeout(() => { if (editing(host)) return; host.removeEventListener('focusout', wait); live.pendingPaint = false; paint(); }, 0);
   });
 }
+// Solo se dibuja la pestaña que está a la vista: con dos monitores en vivo (y la lectura cada pocos
+// segundos) redibujar las pestañas ocultas hacía lenta toda la app. Los datos se siguen leyendo igual
+// y la pestaña se dibuja al abrirla.
+const visible = () => rootEl().classList.contains('active');
 function paint() {
+  if (!visible()) { live.dirty = true; autoTmsResumen(); return; }
+  live.dirty = false;
   paintStatus();
   const ai = $('lvAdjInfo'); if (ai) ai.innerHTML = adjInfoText();
   const bt = $('lvExcTms'); if (bt) { const f = tmsFile(); bt.textContent = f ? 'Usar el TMS de Resumen (' + f.name + ')' : 'Usar el TMS de Resumen'; bt.disabled = !f; }
@@ -1444,6 +1450,7 @@ export function initLive() {
   });
   // al elegir el CSV de TMS en Resumen ejecutivo, se usa para excluir lo de fuera del horario
   const tin = $(SC.tmsInput); if (tin) tin.addEventListener('change', () => setTimeout(paint, 50));
+  document.querySelector('.nav[data-view="' + SC.root.replace('view-', '') + '"]')?.addEventListener('click', () => setTimeout(() => { if (live.dirty || !$('lvData')) paint(); }, 0));
   liveView();
   refresh();
   schedule();
