@@ -23,7 +23,8 @@ import { dockDashboard } from './views/docks.js?v=20261117-docks-detail-2';
 import { planVsReal } from './views/planVsReal.js?v=20261217-veh-box-2';
 import { huGoalView } from './views/huGoal.js';
 import { masterUI } from './views/config.js';
-import { liveView, initLive } from './views/live.js?v=live-29';
+import { liveView, initLive } from './views/live.js?v=live-30';
+import { liveView as liveViewE, initLive as initLiveE } from './views/live.js?v=live-30&site=echeverria';
 import { initMeliAir } from './views/meliAir.js?v=meli-1';
 import { initGoogleSheets, volumes as gsVolumes } from './core/gsheets.js';
 import { initSnapshots } from './ui/snapshot.js';
@@ -49,6 +50,7 @@ function renderAll() {
   reportPreview();
   monitorEvento();
   liveView();
+  liveViewE();
 }
 
 // Inject lazy renderAll and runT into views that need them (breaks circular deps)
@@ -143,7 +145,7 @@ function showApp(user) {
   $('logoutBtn').style.display = '';
   $('logoutBtn').onclick = logout;
   applyRoleFilter();
-  initMasters().then(() => { masterUI(); applyVolumes(); renderAll(); initLive(); initMeliAir(); initGoogleSheets(); initSnapshots(); });
+  initMasters().then(() => { masterUI(); applyVolumes(); renderAll(); initLive(); initLiveE(); initMeliAir(); initGoogleSheets(); initSnapshots(); });
 }
 
 // Proyectado automático: último renglón de la hoja «Volúmenes» (Ciudad → Soldati, Echeverría → Echeverría).
@@ -161,20 +163,20 @@ function applyVolumes() {
   }
   return changed;
 }
-// Bitácora FOS vs TMS (monitor en vivo): procesa solo el TMS de Soldati que se carga ahí
+// Bitácora FOS vs TMS (monitor en vivo): procesa solo el TMS del site que se carga ahí
 window.addEventListener('live:process-tms', async e => {
-  const site = 'soldati', file = e.detail?.file; if (!file) return;
+  const site = e.detail?.site === 'echeverria' ? 'echeverria' : 'soldati', file = e.detail?.file; if (!file) return;
   state.sites[site].files.tms = file;
   state.config.analysisDate = $('analysisDate').value || null;
-  state.config.cptStart.soldati = +$('cptS').value || 10;
+  state.config.cptStart[site] = +$(site === 'soldati' ? 'cptS' : 'cptE').value || 10;
   try {
-    const parsed = await runInhubFile(site, p => progress(p, `Procesando TMS Soldati… ${p}%`));
+    const parsed = await runInhubFile(site, p => progress(p, `Procesando TMS ${site === 'soldati' ? 'Soldati' : 'Echeverría'}… ${p}%`));
     resetManualForSite(site);
     if (parsed.kind === 'fos') { state.sites[site].fosInhub = parsed.data; state.sites[site].tms = null; }
     else { state.sites[site].tms = parsed.data; state.sites[site].fosInhub = null; }
     renderAll(); setTimeout(() => $('progress')?.classList.add('hidden'), 800);
-    window.dispatchEvent(new CustomEvent('live:tms-done', { detail: { ok: parsed.kind === 'tms', kind: parsed.kind, file, at: e.detail.at } }));
-  } catch (err) { window.dispatchEvent(new CustomEvent('live:tms-done', { detail: { ok: false, error: err.message, file } })); }
+    window.dispatchEvent(new CustomEvent('live:tms-done', { detail: { ok: parsed.kind === 'tms', kind: parsed.kind, file, at: e.detail.at, site } }));
+  } catch (err) { window.dispatchEvent(new CustomEvent('live:tms-done', { detail: { ok: false, error: err.message, file, site } })); }
 });
 window.addEventListener('live:ed-update', () => { const a = document.activeElement; if (a && a.closest && a.closest('#planView') && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return; planVsReal(); });
 window.addEventListener('gsheets:update', () => { if (applyVolumes()) renderAll(); else planVsReal(); });

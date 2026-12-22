@@ -170,3 +170,15 @@ MELI AIR EN VIVO (PESTAÑA PRIVADA)
   bipeo con piezas pendientes, desde «Ocioso desde» minutos), velocidad de la última hora, necesaria,
   proyección al cierre, curva de arribo y productividad por usuario hora a hora.
 
+ECHEVERRÍA · MONITOR EN VIVO
+- Pestaña nueva, igual a la de Soldati y con las mismas métricas: FOS del centro ARXBA3, EasyDocking
+  de Echeverría (server4.easydocking.ar/meliecheverria), proyectado de la columna Echeverría de
+  «Volúmenes», plan de vehículos de «curba de arribos Echeverria» y CSV de TMS de Echeverría.
+- Auditorías de Echeverría: renglones con Site = EEV o con un auditor que diga «eev» o «echeverr».
+  (Soldati sigue siendo Site = CIU sin esos auditores.)
+- EasyDocking: «Conectar EasyDocking» en cada pestaña abre el de ese site.
+- TMS: cada site tiene su propia sesión. En Echeverría, «Conectar TMS» abre una ventana que no se
+  cierra sola: iniciá sesión, elegí ARXBA3 en «Estás viendo» (arriba a la derecha) y cerrala. Si el
+  TMS conectado muestra otro centro, el monitor lo avisa y no usa esos datos.
+- Cada pestaña guarda sus ajustes por separado (proyectado, horarios, objetivo, bitácora, etc.).
+

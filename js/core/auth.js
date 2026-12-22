@@ -6,7 +6,7 @@ const ENV_URL = './.env';
 /*--------- VISTAS PERMITIDAS POR ROL ---------*/
 
 // La pestaña en vivo solo existe dentro de la app de escritorio (window.liveApi).
-const LIVE_VIEWS = typeof window !== 'undefined' && window.liveApi ? ['live-soldati'] : [];
+const LIVE_VIEWS = typeof window !== 'undefined' && window.liveApi ? ['live-soldati', 'live-echeverria', 'meli-air'] : [];
 const ROLE_VIEWS = {
   Admin: [...LIVE_VIEWS, 'resumen', 'operacion', 'hu-soldati', 'hu-echeverria', 'curvas', 'plan', 'huplan', 'docks', 'mix', 'subca', 'jornales', 'mail', 'reporte', 'config', 'monitor'],
   usuario: [...LIVE_VIEWS, 'resumen', 'operacion', 'hu-soldati', 'mix']

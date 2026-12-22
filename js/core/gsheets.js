@@ -11,10 +11,11 @@
        · «curba de arribos» / «curba de arribos Echeverria»: plan de vehículos
          por hora (Camioneta, Chasis, Semi) de cada fecha operativa.
    - Auditorías · hoja «Acumulado»: se trae ya agrupado por Google (fecha,
-     estado, HU y usuario), solo Site = CIU y auditores que no son de Echeverría.
+     estado, HU y usuario). Soldati: Site = CIU y auditores que no son de Echeverría.
+     Echeverría: Site = EEV o auditor que diga «eev» o «echeverr».
    ========================================================================== */
 const api = () => window.liveApi;
-const LS = { volumes: 'gs_volumes', curve: site => 'gs_curve_' + site, audit: 'gs_audit' };
+const LS = { volumes: 'gs_volumes', curve: site => 'gs_curve_' + site, audit: site => site === 'echeverria' ? 'gs_audit_echeverria' : 'gs_audit' };
 const AUDIT_GID = '1003660660';
 const CURVE_SHEETS = { soldati: 'curba de arribos', echeverria: 'curba de arribos Echeverria' };
 const REFRESH_MS = 10 * 60 * 1000;
@@ -111,7 +112,7 @@ export function parseAudit(qEstados, qHus, qUsers) {
   }
   return { days, users };
 }
-export const audit = () => lsGet(LS.audit, null);
+export const audit = (site = 'soldati') => lsGet(LS.audit(site), null);
 export const AUDIT_ESTADOS = ESTADOS;
 
 // ---------- lectura ----------
@@ -122,12 +123,16 @@ export async function refresh() {
   const step = async (name, fn) => { try { await fn(); } catch (e) { if (e.needsLogin) login = true; else errs.push(name + ': ' + e.message); } };
   await step('Volúmenes', async () => lsSet(LS.volumes, { ...parseVolumes(await csv('plan', { sheet: 'Volúmenes' })), at: Date.now() }));
   if (!login) for (const site of ['soldati', 'echeverria']) await step('Curva ' + site, async () => lsSet(LS.curve(site), { ...parseCurve(await csv('plan', { sheet: CURVE_SHEETS[site], tq: 'select B, C, D, E, F' })), at: Date.now() }));
-  if (!login) await step('Auditorías', async () => {
-    const where = "C = 'CIU' and not (lower(Y) contains 'eev' or lower(Y) contains 'echeverr')";
+  const AUD_WHERE = {
+    soldati: "C = 'CIU' and not (lower(Y) contains 'eev' or lower(Y) contains 'echeverr')",
+    echeverria: "(upper(C) = 'EEV' or lower(Y) contains 'eev' or lower(Y) contains 'echeverr')"
+  };
+  for (const site of ['soldati', 'echeverria']) if (!login) await step('Auditorías ' + site, async () => {
+    const where = AUD_WHERE[site];
     const q1 = await csv('audit', { gid: AUDIT_GID, tq: 'select A, M, count(C), count(V) where ' + where + ' group by A, M' });
     const q2 = await csv('audit', { gid: AUDIT_GID, tq: 'select A, D, count(C) where ' + where + ' group by A, D' });
     const q3 = await csv('audit', { gid: AUDIT_GID, tq: 'select A, Q, M, count(C) where ' + where + " and M <> 'OK' group by A, Q, M" });
-    lsSet(LS.audit, { ...parseAudit(q1, q2, q3), at: Date.now() });
+    lsSet(LS.audit(site), { ...parseAudit(q1, q2, q3), at: Date.now() });
   });
   gs.busy = false; gs.at = Date.now();
   gs.status = login ? 'login' : errs.length ? 'error' : 'ok';

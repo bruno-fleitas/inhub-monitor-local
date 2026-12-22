@@ -13,7 +13,6 @@
        CANT PAQUETES, sin chofer vacío, excluye horas 01 y 02).
    Las demás pestañas NO se tocan: siguen usando los CSV que se cargan a mano.
    ========================================================================== */
-import { $ } from '../core/dom.js';
 import { nf, pf, pct, esc } from '../core/formatters.js';
 import { state } from '../core/state.js';
 import { onceWorker } from '../core/workers.js';
@@ -26,8 +25,19 @@ import { vehiclePlan, vehicleBoxData, vehicleBoxHtml } from './planVsReal.js';
 import { pieCard } from './mix.js';
 import { masters } from '../core/config.js';
 
-const SITE = 'soldati';
-const FACILITY = 'ARXCF1';
+// Un mismo archivo para los dos monitores en vivo: se importa con «&site=echeverria» para Echeverría
+// (cada import es una instancia aparte, con su estado, sus claves guardadas y su pestaña).
+const SITE = new URL(import.meta.url).searchParams.get('site') === 'echeverria' ? 'echeverria' : 'soldati';
+const SITES_CFG = {
+  soldati: { facility: 'ARXCF1', name: 'Soldati', aud: 'PLO Soldati', root: 'view-live-soldati', tmsInput: 'tmsS', fc: 'fcS' },
+  echeverria: { facility: 'ARXBA3', name: 'Echeverría', aud: 'EEV Echeverría', root: 'view-live-echeverria', tmsInput: 'tmsE', fc: 'fcE' }
+};
+const SC = SITES_CFG[SITE], FACILITY = SC.facility, NAME = SC.name;
+// Busca solo dentro de la pestaña de este site (los dos monitores usan los mismos id). Afuera solo
+// se buscan los campos de Resumen ejecutivo.
+const GLOBAL_IDS = new Set(['tmsS', 'tmsE', 'fcS', 'fcE', 'analysisDate']);
+const rootEl = () => document.getElementById(SC.root) || document.body;
+const $ = id => rootEl().querySelector('#' + CSS.escape(id)) || (GLOBAL_IDS.has(id) ? document.getElementById(id) : null);
 const TZ = 'America/Argentina/Buenos_Aires';
 const REG_URL = './workers/registros.worker.js?v=live-1';
 const LS = {
@@ -76,8 +86,8 @@ function projInfo() {
   const m = lsGet(LS.projection, null);
   if (m && typeof m === 'object' && m.day === opDay() && Number(m.v) > 0) return { v: Number(m.v), src: 'escrito a mano', manual: true };
   const vol = volumes();
-  if (vol?.soldati > 0) return { v: vol.soldati, src: 'hoja Volúmenes · ' + dmy(vol.date) + (vol.estado ? ' · ' + vol.estado : '') + (vol.hora ? ' ' + vol.hora : '') };
-  const fc = Number($('fcS')?.value) || 0;
+  if (vol?.[SITE] > 0) return { v: vol[SITE], src: 'hoja Volúmenes · ' + dmy(vol.date) + (vol.estado ? ' · ' + vol.estado : '') + (vol.hora ? ' ' + vol.hora : '') };
+  const fc = Number($(SC.fc)?.value) || 0;
   return { v: fc, src: fc ? 'Resumen ejecutivo' : 'sin proyectado' };
 }
 function projection() { return projInfo().v; }
@@ -161,7 +171,7 @@ const tmsFile = () => state.sites[SITE]?.files?.tms || null;
 const tmsKey = () => { const f = tmsFile(); return f ? f.name + '|' + f.size + '|' + f.lastModified : ''; };
 function usarTmsResumen(manual) {
   const f = tmsFile();
-  if (!f) { if (manual) alert('Primero cargá el CSV de TMS de Soldati en Resumen ejecutivo (no hace falta procesarlo).'); return; }
+  if (!f) { if (manual) alert('Primero cargá el CSV de TMS de ' + NAME + ' en Resumen ejecutivo (no hace falta procesarlo).'); return; }
   live.autoTms = tmsKey();
   if (adj().fileMode === 'todos') saveAdj({ fileMode: 'fuera' });
   const sel = $('lvExcMode'); if (sel) sel.value = adj().fileMode;
@@ -334,7 +344,7 @@ async function traerShipments(z) {
 }
 function modal(html) {
   let m = $('lvModal');
-  if (!m) { m = document.createElement('div'); m.id = 'lvModal'; m.className = 'lv-modal'; document.body.appendChild(m); m.addEventListener('click', e => { if (e.target === m) modal(''); }); }
+  if (!m) { m = document.createElement('div'); m.id = 'lvModal'; m.className = 'lv-modal'; rootEl().appendChild(m); m.addEventListener('click', e => { if (e.target === m) modal(''); }); }
   m.style.display = html ? 'flex' : 'none';
   m.innerHTML = html ? '<div class="lv-modal-box"><button class="smallbtn ghost lv-x" id="lvModalX">✕ Cerrar</button>' + html + '</div>' : '';
   const x = $('lvModalX'); if (x) x.onclick = () => modal('');
@@ -420,7 +430,7 @@ async function refreshMlf() {
   const cerradas = rows.filter(x => x.est === 'Cerrada' && (!cache[x.h] || cache[x.h][1] < (Date.parse(x.tf || '') || 0)));
   const pedir = [...abiertas, ...cerradas].slice(0, 80).map(x => x.h);
   if (!pedir.length) return;
-  const r = await api().tmsMlf(pedir);
+  const r = await api().tmsMlf(pedir, SITE);
   if (!r.ok) { if (r.needsLogin) { live.tmsNeedsLogin = true; live.tmsPaused = true; } return; }
   for (const h of pedir) if (r.data[h] != null) cache[h] = [r.data[h], Date.now()];
   const vivos = new Set(rows.map(x => x.h)), out = {};
@@ -432,8 +442,15 @@ async function refreshTms(force) {
   live.tmsBusy = true;
   try {
     const needFin = force || !live.tms?.finAt || Date.now() - live.tms.finAt > TMS_FIN_EVERY;
-    const r = await api().tmsHus({ finished: needFin });
-    if (r.ok) {
+    const r = await api().tmsHus({ finished: needFin, site: SITE });
+    // control: las zonas de las HUs tienen que ser las del FOS de este site; si casi ninguna coincide,
+    // la sesión del TMS está mirando otro centro logístico («Estás viendo»)
+    const zc = zoneCptMap(), items = r.ok ? [...(r.data.created?.items || []), ...(r.data.finished?.items || [])] : [];
+    const withZone = items.filter(x => String(x.z || '').trim()), hits = withZone.filter(x => zc.has(String(x.z).trim().toUpperCase())).length;
+    if (r.ok && zc.size && withZone.length >= 20 && hits / withZone.length < 0.3) {
+      live.tms = null; live.tmsNeedsLogin = false; live.tmsPaused = true;
+      live.tmsError = 'El TMS conectado muestra otro centro: tocá «Conectar TMS», elegí ' + FACILITY + ' en «Estás viendo» (arriba a la derecha) y cerrá la ventana.';
+    } else if (r.ok) {
       const t = live.tms || { open: [], fin: [] };
       t.open = r.data.created?.items || []; t.totOpen = r.data.created?.tot || t.open.length; t.at = Date.now();
       if (r.data.finished) { t.fin = r.data.finished.items || []; t.totFin = r.data.finished.tot || t.fin.length; t.finAt = Date.now(); }
@@ -584,7 +601,7 @@ async function refresh() {
   if (!api() || live.busy) return;
   live.busy = true; paintStatus();
   const day = opDay();
-  const [fos, ed] = await Promise.all([api().fetchFos(SITE, day), api().fetchEasyDocking(day)]);
+  const [fos, ed] = await Promise.all([api().fetchFos(SITE, day), api().fetchEasyDocking(day, SITE)]);
   if (fos.ok) {
     live.fos = fos.data; live.fosError = ''; live.fosNeedsLogin = false;
     const s = fosSummary(); if (s) { addSample(); saveInhubHist(s); meliRecordFos(); }
@@ -598,7 +615,7 @@ async function refresh() {
       live.ed = { ...result, date: ed.data.date, fetchedAt: ed.data.fetchedAt }; live.edError = ''; live.edNeedsLogin = false;
       // lo mismo alimenta el «Real automático» de Plan vs Real · Vehículos cuando no hay Arribos/Registros cargados
       state.sites[SITE].liveEd = { vehiclesByHour: result.vehiclesByHour, date: ed.data.date, fetchedAt: ed.data.fetchedAt || Date.now() };
-      window.dispatchEvent(new CustomEvent('live:ed-update'));
+      window.dispatchEvent(new CustomEvent('live:ed-update', { detail: { site: SITE } }));
     } catch (e) { live.edError = 'No se pudo procesar el Excel de EasyDocking: ' + e.message; }
   } else { live.edError = ed.error; live.edNeedsLogin = !!ed.needsLogin; }
   live.lastRun = new Date(); live.busy = false;
@@ -899,7 +916,7 @@ function planHu() {
 }
 function paintConectados() {
   const p = planHu(), c = p.c, opt = (v, l, sel) => '<option value="' + v + '"' + (sel ? ' selected' : '') + '>' + l + '</option>';
-  const src = c.manual > 0 ? 'cargados a mano' : p.cs ? (p.cs.tms ? 'del TMS en vivo (' : 'del CSV TMS (') + (c.mode === 'byCpt' ? 'con duplicados por CPT' : 'sin duplicados') + ')' + (p.cs.at ? ' · actividad hasta ' + new Date(p.cs.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) : '') : 'sin dato: cargá el TMS de Soldati o escribí la cantidad';
+  const src = c.manual > 0 ? 'cargados a mano' : p.cs ? (p.cs.tms ? 'del TMS en vivo (' : 'del CSV TMS (') + (c.mode === 'byCpt' ? 'con duplicados por CPT' : 'sin duplicados') + ')' + (p.cs.at ? ' · actividad hasta ' + new Date(p.cs.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) : '') : 'sin dato: cargá el TMS de ' + NAME + ' o escribí la cantidad';
   const row = (a, b, cls) => '<tr><td>' + a + '</td><td' + (cls ? ' class="' + cls + '"' : '') + '>' + b + '</td></tr>';
   const gapCls = p.gap == null ? '' : p.gap >= 0 ? 'lv-ok' : 'lv-bad';
   const big = (l, val, cls) => '<div class="lv-cb ' + (cls || '') + '"><span>' + l + '</span><b>' + val + '</b></div>';
@@ -960,7 +977,7 @@ function paintCortes() {
 // Mismos cálculos que la pestaña Mix voluminoso (desde su hora «Tomar ingresos desde») y SubCA / CPT.
 function paintMixLive() {
   const t = state.sites[SITE]?.tms;
-  if (!t?.by) return '<section class="lv-box lv-mix"><div class="lv-box-title">Mix de paquetes</div><p class="muted">Cargá el CSV de TMS de Soldati (Resumen o la bitácora) para verlo.</p></section>';
+  if (!t?.by) return '<section class="lv-box lv-mix"><div class="lv-box-title">Mix de paquetes</div><p class="muted">Cargá el CSV de TMS de ' + NAME + ' (Resumen o la bitácora) para verlo.</p></section>';
   const st = Number.isInteger(Number(state.config.mixStart?.[SITE])) ? Number(state.config.mixStart[SITE]) : 9;
   const tot = { tot: 0, vol: 0, big: 0, sb: 0 };
   for (let h = st; h < 24; h++) { const x = t.by[h] || {}; for (const k in tot) tot[k] += Number(x[k]) || 0; }
@@ -1021,7 +1038,7 @@ function paintSpr() {
 // Usuarios: cada renglón con desvío cuenta una vez, así el total coincide con el del resumen.
 const AUD_COLS = { Faltante: 'Faltante', Sobrante: 'Sobrante', Cruzado: 'Cruzados', 'Sin manifestar': 'Sin manif.' };
 function audData() {
-  const a = audit(); if (!a?.days) return null;
+  const a = audit(SITE); if (!a?.days) return null;
   const hist = lsGet(LS.hist, {}) || {}, today = opDay();
   const all = Object.keys(a.days).sort().reverse();
   const dates = live.audDays ? all.slice(0, live.audDays) : all;
@@ -1082,7 +1099,7 @@ function audPieCanvas() {
   const rr = (x, y, w, h, rad, fill, line, lw = 1.5) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, rad); else g.rect(x, y, w, h); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = lw; g.stroke(); } };
   const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#101c31'); bg.addColorStop(1, '#0d1729');
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); rr(4, 4, W - 8, H - 8, 18, bg, '#34455f');
-  txt('Desvíos de auditoría · PLO Soldati', 30, 40, { size: 26 }); txt(title + ' · Google Sheets', 30, 70, { size: 14, w: 'normal', color: '#9aaecb' });
+  txt('Desvíos de auditoría · ' + SC.aud, 30, 40, { size: 26 }); txt(title + ' · Google Sheets', 30, 70, { size: 14, w: 'normal', color: '#9aaecb' });
   g.fillStyle = '#2b3d55'; g.fillRect(30, 90, W - 60, 1);
   // KPIs
   const kp = [['HUs AUDITADAS', N(r.hus)], ['BIPEADO AUDITADO', N(r.bip)], ['% AUDITADO S/ INHUB', P(r.pAud)], ['TOTAL DESVÍOS', N(des)], ['% DESVÍO S/ BIPEADO', P(pDesBip), true]];
@@ -1133,7 +1150,7 @@ function paintAudPie() {
   const grad = des ? items.filter(x => x.n).map(x => { const a = acc; acc += 100 * x.n / des; return x.c + ' ' + a + '% ' + acc + '%'; }).join(',') : '#2b3d55 0% 100%';
   const opt = (val, l) => '<option value="' + val + '"' + (val === day ? ' selected' : '') + '>' + l + '</option>';
   return '<section class="lv-audpie-wrap"><div class="lv-cortes-filter" data-snap-hide><label>Día <select id="lvAudPieDay">' + v.rows.map(x => opt(x.d, dmy(x.d))).join('') + opt('*', 'Período (' + (live.audDays ? 'últ. ' + live.audDays : 'todos') + ')') + '</select></label></div>' +
-    '<div class="lv-audpie" id="lvAudPie"><div class="lv-audpie-head"><div><h3>Desvíos de auditoría · PLO Soldati</h3><p>' + title + ' · Google Sheets</p></div></div>' +
+    '<div class="lv-audpie" id="lvAudPie"><div class="lv-audpie-head"><div><h3>Desvíos de auditoría · ' + SC.aud + '</h3><p>' + title + ' · Google Sheets</p></div></div>' +
     '<div class="lv-audpie-kpis"><div><span>HUs auditadas</span><b>' + N(r.hus) + '</b></div><div><span>Bipeado auditado</span><b>' + N(r.bip) + '</b></div><div><span>% auditado s/ inhub</span><b>' + P(r.pAud) + '</b></div><div><span>Total desvíos</span><b>' + N(des) + '</b></div><div class="lv-audpie-main ' + (des ? 'bad' : 'ok') + '"><span>% desvío s/ bipeado</span><b>' + P(pDesBip) + '</b></div></div>' +
     '<div class="lv-audpie-body"><div class="lv-audpie-chart"><div class="lv-audpie-pie" style="background:conic-gradient(' + grad + ')"><div>' + N(des) + '<small>desvíos</small></div></div>' + audPieLabels(items, des) + '</div><div class="lv-audpie-cards">' +
     items.map(x => '<div class="lv-audpie-card" style="--c:' + x.c + '"><div class="t"><b><i></i>' + x.l + '</b><span class="q">' + N(x.n) + '</span></div><div class="s"><span><b>' + P(des ? 100 * x.n / des : 0) + '</b> de desvíos</span><span><b>' + P(r.bip ? 100 * x.n / r.bip : null) + '</b> s/ bipeado</span></div></div>').join('') +
@@ -1143,7 +1160,7 @@ function paintAudPie() {
 function paintAudit() {
   if (!gsAvailable()) return '';
   const v = audData();
-  const head = '<div class="aud-head"><h3>Auditoría PLO · Soldati</h3>';
+  const head = '<div class="aud-head"><h3>Auditoría · ' + SC.aud + '</h3>';
   if (!v) return '<section class="aud-card" id="lvAud">' + head + '</div><p class="muted">Sin datos de auditoría todavía. Tocá «Conectar Google» e iniciá sesión con la cuenta que tiene acceso a la planilla de auditorías.</p></section>';
   const pc = p => p == null ? '—' : pf.format(p) + '%';
   const n0 = n => n ? N(n) : '<span class="aud-zero">0</span>';
@@ -1158,7 +1175,7 @@ function paintAudit() {
   const uTot = v.users.reduce((a, u) => { a.total += u.total; for (const k of AUDIT_ESTADOS) a[k] = (a[k] || 0) + (u[k] || 0); return a; }, { total: 0 });
   const when = v.at ? new Date(v.at).toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }) : '';
   const uTitle = v.uDay === '*' ? 'período' : dmy(v.uDay);
-  return '<section class="aud-card" id="lvAud">' + head + '<span class="muted">CIU · sin auditores de Echeverría · leída ' + when + '</span></div>' +
+  return '<section class="aud-card" id="lvAud">' + head + '<span class="muted">' + (SITE === 'echeverria' ? 'Site EEV o auditor de Echeverría' : 'CIU · sin auditores de Echeverría') + ' · leída ' + when + '</span></div>' +
     '<div class="aud-tools" data-snap-hide><label>Días <select id="lvAudDays">' + [[7, 'Últimos 7'], [14, 'Últimos 14'], [30, 'Últimos 30'], [0, 'Todos']].map(([n, l]) => opt(n, l, n === live.audDays)).join('') + '</select></label>' +
     '<label>Usuarios de <select id="lvAudUser">' + opt('*', 'Todo el período', v.uDay === '*') + v.dates.map(d => opt(d, dmy(d), d === v.uDay)).join('') + '</select></label>' +
     '<button class="smallbtn primary" id="lvCopyAud">📋 Copiar imagen</button><button class="smallbtn ghost" id="lvAudRefresh">Actualizar planillas</button><span id="lvCopyAudMsg" class="muted"></span></div>' +
@@ -1244,17 +1261,17 @@ function paintBitacora() {
   const rows = cmpRows(), dif = (a, b) => a == null || b == null ? '—' : (a - b > 0 ? '+' : '') + N(a - b);
   const pc = (a, b) => a == null || !b ? '—' : ((a - b) / b * 100).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
   return '<section class="aud-card cmp-card" id="lvCmp"><div class="aud-head"><h3>Bitácora FOS vs TMS (Looker) · ' + opDayLabel() + '</h3><span class="muted">cada carga de TMS queda registrada con el FOS de ese momento</span></div>' +
-    '<div class="aud-tools" data-snap-hide><label class="lv-file">Cargar TMS de Soldati <input id="lvCmpFile" type="file" accept=".csv,.txt"></label>' +
+    '<div class="aud-tools" data-snap-hide><label class="lv-file">Cargar TMS de ' + NAME + ' <input id="lvCmpFile" type="file" accept=".csv,.txt"></label>' +
     '<button class="smallbtn primary" id="lvCopyCmp">📋 Copiar imagen</button><button class="smallbtn ghost" id="lvCmpCsv">Exportar CSV</button>' + (rows.length ? '<button class="smallbtn ghost" id="lvCmpClear">Borrar el día</button>' : '') + '<span id="lvCmpMsg" class="muted"></span></div>' +
     (rows.length ? '<div class="aud-wrap"><table class="aud-table"><tr><th>Hora de carga</th><th>Último bipeo<br>en el TMS</th><th>TMS (Looker)<br>Inhub c/Post CPT</th><th>FOS bruto</th><th>Dif. bruto</th><th>%</th><th>FOS ajustado</th><th>Dif. ajustado</th><th>%</th><th data-snap-hide></th></tr>' +
       rows.map((r, i) => '<tr><td class="aud-strong">' + hhmm(r.at) + '</td><td>' + hhmm(r.lastBip) + '</td><td class="aud-strong">' + N(r.tms) + '</td><td>' + N(r.fosB) + '</td><td class="aud-strong">' + dif(r.fosB, r.tms) + '</td><td>' + pc(r.fosB, r.tms) + '</td><td>' + N(r.fosN) + '</td><td class="aud-strong">' + dif(r.fosN, r.tms) + '</td><td>' + pc(r.fosN, r.tms) + '</td><td data-snap-hide><button class="smallbtn ghost" data-cmp-del="' + i + '" title="Borrar esta fila">✕</button></td></tr>').join('') +
-      '</table></div>' + cmpChart(rows) : '<p class="muted">Cargá acá el TMS de Soldati cada vez que lo descargues (cada 15 minutos). Se procesa solo y se guarda una fila con la hora de tu PC y el FOS de ese momento.</p>') +
+      '</table></div>' + cmpChart(rows) : '<p class="muted">Cargá acá el TMS de ' + NAME + ' cada vez que lo descargues (cada 15 minutos). Se procesa solo y se guarda una fila con la hora de tu PC y el FOS de ese momento.</p>') +
     '<p class="lv-oc-foot">Hora de carga = reloj de esta PC al elegir el archivo; el FOS es la lectura en vivo de ese momento. FOS bruto = días del FOS marcados, sin exclusiones y con MELI Air. FOS ajustado = el bipeado del panel de velocidades' + (adj().excludeAir ? ' (sin MELI Air' : ' (con MELI Air') + ', menos exclusiones). Diferencia = FOS − TMS; % sobre el TMS.</p></section>';
 }
 
 function paintComparacion() {
   const t = state.sites[SITE]?.tms, r = state.sites[SITE]?.registros, s = fosSummary();
-  if (!t && !r) return '<p class="muted">Cargá y procesá el TMS y/o Registros descarga de Soldati en Resumen ejecutivo para comparar lo en vivo con lo cargado a mano.</p>';
+  if (!t && !r) return '<p class="muted">Cargá y procesá el TMS y/o Registros descarga de ' + NAME + ' en Resumen ejecutivo para comparar lo en vivo con lo cargado a mano.</p>';
   const row = (label, vivo, manual, nota) => '<tr><td class="lv-left">' + label + '</td><td>' + N(vivo) + '</td><td>' + N(manual) + '</td><td>' + (vivo != null && manual != null ? (vivo - manual >= 0 ? '+' : '') + N(vivo - manual) : '—') + '</td><td class="lv-left muted">' + nota + '</td></tr>';
   return '<div class="scroll"><table class="lv-table"><tr><th>Indicador</th><th>En vivo</th><th>CSV cargado</th><th>Diferencia</th><th>Fuente</th></tr>' +
     row('Bipeado / Inhub', bipNeto(s), t?.totalConPost ?? null, 'FOS ajustado (− ' + (adj().excludeAir ? 'MELI Air y ' : '') + 'exclusiones) vs TMS «Inhub c/Post CPT»') +
@@ -1324,17 +1341,17 @@ function paint() {
   const au = $('lvAudUser'); if (au) au.onchange = () => { live.audUserDay = au.value; setTimeout(paint, 0); };
   const ca = $('lvCopyAud'); if (ca) ca.onclick = () => copyElementImage($('lvAud'), $('lvCopyAudMsg'), 'auditoria_plo');
   const cc = $('lvCopyCon'); if (cc) cc.onclick = () => copyElementImage($('lvConBox'), $('lvCopyConMsg'), 'conectados');
-  const cd = document.querySelector('.lv-con-cfg'); if (cd) cd.ontoggle = () => { live.conOpen = cd.open; };
+  const cd = rootEl().querySelector('.lv-con-cfg'); if (cd) cd.ontoggle = () => { live.conOpen = cd.open; };
   const cf = $('lvCmpFile'); if (cf) cf.onchange = e => {
     const f = e.target.files?.[0]; if (!f) return;
     live.cmpPending = { at: Date.now(), snap: cmpSnap(), file: f };
     const m = $('lvCmpMsg'); if (m) m.textContent = 'Procesando ' + f.name + '…';
-    window.dispatchEvent(new CustomEvent('live:process-tms', { detail: { file: f, at: live.cmpPending.at } }));
+    window.dispatchEvent(new CustomEvent('live:process-tms', { detail: { file: f, at: live.cmpPending.at, site: SITE } }));
   };
   const cx = $('lvCopyCmp'); if (cx) cx.onclick = () => copyElementImage($('lvCmp'), $('lvCmpMsg'), 'fos_vs_tms');
   const cs = $('lvCmpCsv'); if (cs) cs.onclick = () => csv(cmpRows().map(r => ({ hora_carga: hhmm(r.at), ultimo_bipeo_tms: hhmm(r.lastBip), tms_inhub_c_post_cpt: r.tms, fos_bruto: r.fosB, dif_bruto: r.fosB == null || r.tms == null ? '' : r.fosB - r.tms, fos_ajustado: r.fosN, dif_ajustado: r.fosN == null || r.tms == null ? '' : r.fosN - r.tms, archivo: r.file, lectura_fos: hhmm(r.fosAt) })), 'fos_vs_tms_' + opDay());
   const cl = $('lvCmpClear'); if (cl) cl.onclick = () => { if (confirm('¿Borrar la bitácora de este día operativo?')) { cmpSave([]); paint(); } };
-  document.querySelectorAll('[data-cmp-del]').forEach(b => b.onclick = () => { const r = cmpRows(); r.splice(Number(b.dataset.cmpDel), 1); cmpSave(r); paint(); });
+  rootEl().querySelectorAll('[data-cmp-del]').forEach(b => b.onclick = () => { const r = cmpRows(); r.splice(Number(b.dataset.cmpDel), 1); cmpSave(r); paint(); });
   const cpS = $('lvCopySpr'); if (cpS) cpS.onclick = () => copyElementImage($('lvSprBox'), $('lvCopySprMsg'), 'spr_en_vivo');
   const cf1 = $('lvCortesFrom'), cf2 = $('lvCortesTo');
   if (cf1) cf1.onchange = () => { lsSet(LS.cortes, { ...(lsGet(LS.cortes, {}) || {}), from: Number(cf1.value) }); setTimeout(paint, 0); };
@@ -1357,14 +1374,14 @@ function paint() {
 export function liveView() {
   const host = $('liveView'); if (!host) return;
   if (!api()) {
-    host.innerHTML = '<article class="card"><h2>Soldati · Monitor en vivo</h2><p>El monitor en vivo funciona en la <b>app de escritorio</b> (Monitor Inhub.exe), porque necesita conectarse a FOS y EasyDocking con tu sesión. En la versión web seguí usando las pestañas con los CSV.</p></article>';
+    host.innerHTML = '<article class="card"><h2>' + NAME + ' · Monitor en vivo</h2><p>El monitor en vivo funciona en la <b>app de escritorio</b> (Monitor Inhub.exe), porque necesita conectarse a FOS y EasyDocking con tu sesión. En la versión web seguí usando las pestañas con los CSV.</p></article>';
     return;
   }
   if (host.dataset.ready) { paint(); return; }
   host.dataset.ready = '1';
   const iv = Number(lsGet(LS.interval, 60)) || 60;
   host.innerHTML =
-    '<article class="card lv-head"><div class="lv-title"><h2>Soldati · Monitor en vivo</h2><div id="lvStatus" class="lv-status"></div></div>' +
+    '<article class="card lv-head"><div class="lv-title"><h2>' + NAME + ' · Monitor en vivo</h2><div id="lvStatus" class="lv-status"></div></div>' +
     '<div class="lv-controls">' +
     '<button class="primary" id="lvFos">Conectar FOS</button><button class="primary" id="lvEd">Conectar EasyDocking</button>' + (api()?.connectTms ? '<button class="primary" id="lvTms" title="HUs abiertas y cerradas, quién las arma y su ocupación MLF">Conectar TMS</button>' : '') + (api()?.connectBo ? '<button class="secondary" id="lvBo" title="Medidas y peso de cada shipment">Medidas (back office)</button>' : '') + (gsAvailable() ? '<button class="primary" id="lvGoogle" title="Para leer el proyectado (Volúmenes), el plan de vehículos y las auditorías">Conectar Google</button>' : '') + '<button class="secondary" id="lvNow">Actualizar ahora</button>' +
     '<label>Actualizar cada <select id="lvIv">' + [[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']].map(([v, l]) => '<option value="' + v + '"' + (v === iv ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
@@ -1381,19 +1398,19 @@ export function liveView() {
     '<label>Excluir cantidad <input id="lvExcN" type="number" min="0" step="1" placeholder="piezas"></label>' +
     '<label>Archivo <select id="lvExcMode">' + [['fuera', 'Excluir fuera del horario + días anteriores (earlies)'], ['horario', 'Excluir solo fuera del horario (no los días anteriores)'], ['todos', 'Excluir todos los shipments']].map(([v, l]) => '<option value="' + v + '"' + (adj().fileMode === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     '<label class="lv-file">Excluir por archivo <input id="lvExcFile" type="file" accept=".csv,.txt,.xlsx,.xls"></label>' +
-    '<button class="smallbtn primary" id="lvExcTms" title="Usa el CSV de TMS de Soldati cargado en Resumen ejecutivo">Usar el TMS de Resumen</button>' +
+    '<button class="smallbtn primary" id="lvExcTms" title="Usa el CSV de TMS de ' + NAME + ' cargado en Resumen ejecutivo">Usar el TMS de Resumen</button>' +
     '<button class="smallbtn ghost" id="lvExcClear">Quitar exclusiones del día</button>' +
     '</div><p id="lvAdjInfo" class="lv-note"></p>' +
     '<p class="muted lv-note">Archivo (CSV o Excel del TMS, o lista de shipments). «Fuera del horario»: excluye los ingresados antes de la hora de inicio o después de las 00:00 del día operativo. «Todos»: excluye todos los shipments del archivo (por ejemplo, un archivo que ya tiene solo los post 00 hs). Se restan del bipeado y, por zona y estado, del Control HU. EasyDocking se cuenta desde la hora de inicio y solo con la fecha del día operativo. Lo cargado vale para el día operativo.</p></article>' +
     '<div id="lvData"></div>';
   $('lvFos').onclick = () => api().connectFos();
-  $('lvEd').onclick = () => api().connectEasyDocking();
+  $('lvEd').onclick = () => api().connectEasyDocking(SITE);
   $('lvNow').onclick = () => refresh();
   $('lvIv').onchange = e => { lsSet(LS.interval, Number(e.target.value)); schedule(); };
   $('lvFc').onchange = e => { const n = Number(e.target.value); lsSet(LS.projection, n > 0 ? { day: opDay(), v: n } : null); paint(); };
   $('lvEnd').onchange = e => { lsSet(LS.target, validHHMM(e.target.value) ? e.target.value : ''); if (!validHHMM(e.target.value)) e.target.value = targetTime(); paint(); };
   if ($('lvGoogle')) $('lvGoogle').onclick = () => gsConnect();
-  if ($('lvTms')) $('lvTms').onclick = () => api().connectTms();
+  if ($('lvTms')) $('lvTms').onclick = () => api().connectTms(SITE);
   if ($('lvBo')) $('lvBo').onclick = () => medidasModal('');
   $('lvHuStart').onchange = e => { saveAdj({ huStart: Number(e.target.value) }); if (excFile && adj().csv && adj().csv.mode !== 'todos') procesarExclusion(excFile); else paint(); };
   $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); if (excFile && adj().csv && adj().csv.mode !== 'todos') procesarExclusion(excFile); else { paint(); refresh(); } };
@@ -1401,7 +1418,7 @@ export function liveView() {
   $('lvAir').onchange = e => { saveAdj({ excludeAir: e.target.checked }); live.expanded.clear(); paint(); };
   $('lvFosDays').onchange = e => {
     if (!e.target.matches('input[data-fosday]')) return;
-    const sel = [...document.querySelectorAll('#lvFosDays input[data-fosday]:checked')].map(x => x.dataset.fosday);
+    const sel = [...rootEl().querySelectorAll('#lvFosDays input[data-fosday]:checked')].map(x => x.dataset.fosday);
     saveAdj({ fosSel: sel }); live.expanded.clear(); paint();
   };
   $('lvHuAll').onchange = e => { saveAdj({ huAllDays: e.target.checked }); paint(); };
@@ -1415,18 +1432,20 @@ export function liveView() {
 export function initLive() {
   if (live.started || !api()) return;
   live.started = true;
-  api().onLoginClosed(d => { if (d?.source === 'tms') { live.tmsPaused = false; setTimeout(() => refreshTms(true), 800); } else if (d?.source !== 'bo' && d?.source !== 'google') setTimeout(refresh, 800); });
-  api().onStatus(d => { if (d?.source === 'fos' && d.ok) setTimeout(refresh, 3000); if (d?.source === 'tms' && d.ok) { live.tmsPaused = false; setTimeout(() => refreshTms(true), 3000); } });
+  const mine = d => !d?.site || d.site === SITE; // TMS y EasyDocking avisan de qué site es la sesión
+  api().onLoginClosed(d => { if (!mine(d)) return; if (d?.source === 'tms') { live.tmsPaused = false; setTimeout(() => refreshTms(true), 800); } else if (d?.source !== 'bo' && d?.source !== 'google') setTimeout(refresh, 800); });
+  api().onStatus(d => { if (!mine(d)) return; if (d?.source === 'fos' && d.ok) setTimeout(refresh, 3000); if (d?.source === 'tms' && d.ok) { live.tmsPaused = false; setTimeout(() => refreshTms(true), 3000); } });
   window.addEventListener('gsheets:update', () => { if ($('lvData')) paint(); });
   window.addEventListener('live:tms-done', e => {
+    if ((e.detail?.site || 'soldati') !== SITE) return;
     const p = live.cmpPending; live.cmpPending = null;
     if (p && e.detail?.ok && e.detail.file === p.file) cmpAdd(p.file, p.at, p.snap);
     setTimeout(() => { paint(); const m = $('lvCmpMsg'); if (m) m.textContent = e.detail?.ok ? 'Fila agregada ✔' : 'No se pudo procesar: ' + (e.detail?.error || (e.detail?.kind === 'fos' ? 'el archivo es del FOS, no del TMS' : 'archivo no reconocido')); }, 50);
   });
   // al elegir el CSV de TMS en Resumen ejecutivo, se usa para excluir lo de fuera del horario
-  const tin = $('tmsS'); if (tin) tin.addEventListener('change', () => setTimeout(paint, 50));
+  const tin = $(SC.tmsInput); if (tin) tin.addEventListener('change', () => setTimeout(paint, 50));
   liveView();
   refresh();
   schedule();
 }
-try { window.__lvCanvas = { audPie: audPieCanvas, hu: huCanvas }; } catch { /* solo para pruebas */ }
+try { (window.__lvCanvas ||= {})[SITE] = { audPie: audPieCanvas, hu: huCanvas }; if (SITE === 'soldati') Object.assign(window.__lvCanvas, { audPie: audPieCanvas, hu: huCanvas }); } catch { /* solo para pruebas */ }

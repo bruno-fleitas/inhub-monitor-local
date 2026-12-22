@@ -11,10 +11,16 @@ const WEB_ROOT = path.join(__dirname, 'web');
 const FOS_ORIGIN = 'https://fos-oot.adminml.com';
 const FOS_PARTITION = 'persist:fos-inhub';
 const ED_ORIGIN = 'https://server4.easydocking.ar';
-const ED_LOGIN_URL = ED_ORIGIN + '/meliciudad/root/';
 const ED_PARTITION = 'persist:easydocking-inhub';
 const TIMEOUT_MS = 30000;
-const SITES = { soldati: { facility: 'ARXCF1' } };
+// Cada site: centro del FOS, cliente de EasyDocking y sesión de TMS propia (cada sesión del TMS
+// queda en su centro logístico: Soldati = ARXCF1, Echeverría = ARXBA3).
+const SITES = {
+  soldati: { facility: 'ARXCF1', ed: 'meliciudad', tms: 'persist:tms-inhub', name: 'Soldati' },
+  echeverria: { facility: 'ARXBA3', ed: 'meliecheverria', tms: 'persist:tms-inhub-eev', name: 'Echeverría' }
+};
+const siteOf = s => (SITES[s] ? s : 'soldati');
+const edLoginUrl = site => ED_ORIGIN + '/' + SITES[siteOf(site)].ed + '/root/';
 // Planillas de Google (solo lectura, con la sesión de Google de cada usuario)
 const G_ORIGIN = 'https://docs.google.com';
 const G_PARTITION = 'persist:google-inhub';
@@ -43,11 +49,10 @@ const MIME = {
 
 let mainWindow = null;
 let fosLogin = null;
-let edLogin = null;
+const edLogins = {}, edWorkers = {}, tmsLogins = {}, tmsWorkers = {};
 let fosWorker = null;
-let edWorker = null;
 let gLogin = null;
-let tmsLogin = null, tmsWorker = null, boLogin = null, boWorker = null;
+let boLogin = null, boWorker = null;
 let gWorker = null;
 let csrfToken = '';
 
@@ -195,12 +200,14 @@ function openFosLogin() {
 }
 
 // ---------- EasyDocking ----------
-async function edPage() {
-  if (!edWorker || edWorker.isDestroyed()) { edWorker = hiddenWindow(ED_PARTITION); edWorker.on('closed', () => { edWorker = null; }); }
-  if (!edWorker.webContents.getURL().startsWith(ED_ORIGIN)) {
+async function edPage(site) {
+  site = siteOf(site);
+  let edWorker = edWorkers[site];
+  if (!edWorker || edWorker.isDestroyed()) { edWorker = edWorkers[site] = hiddenWindow(ED_PARTITION); const w = edWorker; w.on('closed', () => { if (edWorkers[site] === w) edWorkers[site] = null; }); }
+  if (!edWorker.webContents.getURL().startsWith(edLoginUrl(site))) {
     // La página de EasyDocking a veces tarda en terminar de cargar. Alcanza con que esté abierta
     // en su dominio (la sesión ya está guardada), así que no se corta por una carga lenta.
-    try { await withTimeout(edWorker.loadURL(ED_LOGIN_URL), 45000, 'EasyDocking tardó demasiado en abrir.'); }
+    try { await withTimeout(edWorker.loadURL(edLoginUrl(site)), 45000, 'EasyDocking tardó demasiado en abrir.'); }
     catch (e) {
       await new Promise(r => setTimeout(r, 1500));
       if (!edWorker || edWorker.isDestroyed() || !edWorker.webContents.getURL().startsWith(ED_ORIGIN)) throw e;
@@ -209,10 +216,10 @@ async function edPage() {
   return edWorker.webContents;
 }
 
-async function fetchEasyDocking(opDay) {
-  const wc = await edPage();
+async function fetchEasyDocking(opDay, site) {
+  const wc = await edPage(site);
   const date = validDay(opDay) ? opDay : isoDay(new Date());
-  const url = ED_ORIGIN + '/meliciudad/root/locations/excel/' + date + '/' + date + '/xls';
+  const url = edLoginUrl(site) + 'locations/excel/' + date + '/' + date + '/xls';
   const r = await wc.executeJavaScript(`(async () => {
     const c = new AbortController(); const t = setTimeout(() => c.abort(), ${TIMEOUT_MS});
     try {
@@ -232,13 +239,13 @@ async function fetchEasyDocking(opDay) {
   return { date, fetchedAt: Date.now(), base64: r.base64 };
 }
 
-function openEdLogin() {
-  if (edLogin && !edLogin.isDestroyed()) { edLogin.focus(); return; }
-  edLogin = new BrowserWindow({ width: 1100, height: 820, title: 'Iniciar sesión en EasyDocking (cerrá esta ventana al terminar)', webPreferences: { partition: ED_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true } });
-  const w = edLogin;
+function openEdLogin(site) {
+  site = siteOf(site);
+  if (edLogins[site] && !edLogins[site].isDestroyed()) { edLogins[site].focus(); return; }
+  const w = edLogins[site] = new BrowserWindow({ width: 1100, height: 820, title: 'Iniciar sesión en EasyDocking ' + SITES[site].name + ' (cerrá esta ventana al terminar)', webPreferences: { partition: ED_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true } });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  w.on('closed', () => { if (edLogin === w) edLogin = null; if (edWorker && !edWorker.isDestroyed()) edWorker.close(); send('live:login-closed', { source: 'ed' }); });
-  w.loadURL(ED_LOGIN_URL).catch(e => send('live:status', { source: 'ed', ok: false, message: 'No se pudo abrir EasyDocking: ' + e.message }));
+  w.on('closed', () => { if (edLogins[site] === w) edLogins[site] = null; const k = edWorkers[site]; if (k && !k.isDestroyed()) k.close(); send('live:login-closed', { source: 'ed', site }); });
+  w.loadURL(edLoginUrl(site)).catch(e => send('live:status', { source: 'ed', site, ok: false, message: 'No se pudo abrir EasyDocking: ' + e.message }));
 }
 
 // ---------- Google Sheets ----------
@@ -300,18 +307,20 @@ function openGoogleLogin() {
 
 // ---------- TMS: HUs y MLF ----------
 // Se consulta desde una página del TMS abierta en segundo plano, con la sesión del usuario.
-async function tmsPage() {
-  if (!tmsWorker || tmsWorker.isDestroyed()) { tmsWorker = hiddenWindow(TMS_PARTITION); tmsWorker.on('closed', () => { tmsWorker = null; }); }
+async function tmsPage(site) {
+  site = siteOf(site);
+  let tmsWorker = tmsWorkers[site];
+  if (!tmsWorker || tmsWorker.isDestroyed()) { tmsWorker = tmsWorkers[site] = hiddenWindow(SITES[site].tms); const w = tmsWorker; w.on('closed', () => { if (tmsWorkers[site] === w) tmsWorkers[site] = null; }); }
   if (!tmsWorker.webContents.getURL().startsWith(TMS_ORIGIN + '/')) {
     await withTimeout(tmsWorker.loadURL(TMS_HOME), 45000, 'El TMS tardó demasiado en abrir.');
     if (!tmsWorker.webContents.getURL().startsWith(TMS_ORIGIN + '/')) throw new Error('SIN_SESION_TMS');
   }
   return tmsWorker.webContents;
 }
-const tmsRun = async (code, ms = 120000) => {
-  const wc = await tmsPage();
+const tmsRun = async (code, ms = 120000, site = 'soldati') => {
+  const wc = await tmsPage(site);
   const r = await withTimeout(wc.executeJavaScript(code, true), ms, 'El TMS tardó demasiado en responder.');
-  if (r && r.error) { if (/sesi[oó]n|401|403|fetch/i.test(r.error)) { if (tmsWorker && !tmsWorker.isDestroyed()) tmsWorker.close(); throw new Error('SIN_SESION_TMS'); } throw new Error('TMS: ' + r.error); }
+  if (r && r.error) { if (/sesi[oó]n|401|403|fetch/i.test(r.error)) { const k = tmsWorkers[siteOf(site)]; if (k && !k.isDestroyed()) k.close(); throw new Error('SIN_SESION_TMS'); } throw new Error('TMS: ' + r.error); }
   return r;
 };
 // Listado de HUs (estado created = abiertas, finished = cerradas). Se trae en páginas, de a 4 a la vez.
@@ -345,10 +354,10 @@ async function tmsHus(opts) {
       for (const st of ${JSON.stringify(want)}) out[st] = await all(st, ${JSON.stringify(caps)}[st]);
       return out;
     } catch (e) { return { error: e.message || String(e) }; }
-  })()`, 180000);
+  })()`, 180000, opts?.site);
 }
 // Ocupación MLF (%) de cada HU, leída de su página de detalle (corta la descarga apenas encuentra el dato)
-async function tmsMlf(hus) {
+async function tmsMlf(hus, site) {
   const list = (Array.isArray(hus) ? hus : []).map(String).filter(h => /^[A-Za-z0-9_-]{4,40}$/.test(h)).slice(0, 80);
   if (!list.length) return {};
   return tmsRun(`(async () => {
@@ -370,20 +379,23 @@ async function tmsMlf(hus) {
       await Promise.all([run(), run(), run(), run(), run(), run()]);
       return { map: out };
     } catch (e) { return { error: e.message || String(e) }; }
-  })()`, 150000).then(r => r.map || {});
+  })()`, 150000, site).then(r => r.map || {});
 }
-function openTmsLogin() {
-  if (tmsLogin && !tmsLogin.isDestroyed()) { tmsLogin.focus(); return; }
-  tmsLogin = new BrowserWindow({ width: 1100, height: 820, title: 'Iniciar sesión en TMS (se cierra sola al terminar)', webPreferences: { partition: TMS_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true } });
-  const w = tmsLogin;
+// Soldati se cierra sola al entrar. Echeverría queda abierta para elegir el centro ARXBA3
+// («Estás viendo», arriba a la derecha) y se cierra a mano.
+function openTmsLogin(site) {
+  site = siteOf(site);
+  if (tmsLogins[site] && !tmsLogins[site].isDestroyed()) { tmsLogins[site].focus(); return; }
+  const auto = site === 'soldati';
+  const w = tmsLogins[site] = new BrowserWindow({ width: 1100, height: 820, title: auto ? 'Iniciar sesión en TMS (se cierra sola al terminar)' : 'TMS ' + SITES[site].name + ': iniciá sesión, elegí el centro ' + SITES[site].facility + ' arriba a la derecha y cerrá esta ventana', webPreferences: { partition: SITES[site].tms, contextIsolation: true, nodeIntegration: false, sandbox: true } });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   const check = () => {
-    if (w.isDestroyed()) return;
-    if (w.webContents.getURL().startsWith(TMS_HOME)) { send('live:status', { source: 'tms', ok: true, message: 'Sesión TMS iniciada' }); setTimeout(() => { if (!w.isDestroyed()) w.close(); }, 2500); }
+    if (w.isDestroyed() || !auto) return;
+    if (w.webContents.getURL().startsWith(TMS_HOME)) { send('live:status', { source: 'tms', site, ok: true, message: 'Sesión TMS iniciada' }); setTimeout(() => { if (!w.isDestroyed()) w.close(); }, 2500); }
   };
   w.webContents.on('did-navigate', check); w.webContents.on('did-navigate-in-page', check); w.webContents.on('did-finish-load', check);
-  w.on('closed', () => { if (tmsLogin === w) tmsLogin = null; if (tmsWorker && !tmsWorker.isDestroyed()) tmsWorker.close(); send('live:login-closed', { source: 'tms' }); });
-  w.loadURL(TMS_HOME).catch(e => send('live:status', { source: 'tms', ok: false, message: 'No se pudo abrir TMS: ' + e.message }));
+  w.on('closed', () => { if (tmsLogins[site] === w) tmsLogins[site] = null; const k = tmsWorkers[site]; if (k && !k.isDestroyed()) k.close(); send('live:login-closed', { source: 'tms', site }); });
+  w.loadURL(TMS_HOME).catch(e => send('live:status', { source: 'tms', site, ok: false, message: 'No se pudo abrir TMS: ' + e.message }));
 }
 
 // ---------- Back office de envíos: medidas y peso por shipment ----------
@@ -439,14 +451,14 @@ const wrap = fn => async (_e, ...args) => {
   catch (e) { return { ok: false, error: e.message || String(e), needsLogin: /^SIN_SESION/.test(e.message || '') }; }
 };
 ipcMain.handle('live:connect-fos', () => { openFosLogin(); return { ok: true }; });
-ipcMain.handle('live:connect-ed', () => { openEdLogin(); return { ok: true }; });
+ipcMain.handle('live:connect-ed', (_e, site) => { openEdLogin(site); return { ok: true }; });
 ipcMain.handle('live:fetch-fos', wrap((site, opDay) => fetchFosReports(site, opDay)));
-ipcMain.handle('live:fetch-ed', wrap(async opDay => {
-  try { return await fetchEasyDocking(opDay); }
+ipcMain.handle('live:fetch-ed', wrap(async (opDay, site) => {
+  try { return await fetchEasyDocking(opDay, site); }
   catch (e) {
     if (/^SIN_SESION/.test(e.message)) throw e;
     await new Promise(r => setTimeout(r, 3000));   // un reintento ante demoras o cortes momentáneos
-    return fetchEasyDocking(opDay);
+    return fetchEasyDocking(opDay, site);
   }
 }));
 ipcMain.handle('live:fos-get', wrap(url => {
@@ -455,10 +467,10 @@ ipcMain.handle('live:fos-get', wrap(url => {
 }));
 ipcMain.handle('live:app-version', () => app.getVersion());
 ipcMain.handle('live:connect-google', () => { openGoogleLogin(); return { ok: true }; });
-ipcMain.handle('live:connect-tms', () => { openTmsLogin(); return { ok: true }; });
+ipcMain.handle('live:connect-tms', (_e, site) => { openTmsLogin(site); return { ok: true }; });
 ipcMain.handle('live:connect-bo', () => { openBoLogin(); return { ok: true }; });
 ipcMain.handle('live:tms-hus', wrap(opts => tmsHus(opts)));
-ipcMain.handle('live:tms-mlf', wrap(hus => tmsMlf(hus)));
+ipcMain.handle('live:tms-mlf', wrap((hus, site) => tmsMlf(hus, site)));
 ipcMain.handle('live:bo-dims', wrap(ids => boDims(ids)));
 ipcMain.handle('live:google-csv', wrap((key, params) => googleCsv(key, params)));
 
@@ -478,7 +490,7 @@ function createMainWindow() {
   mainWindow.loadURL(baseUrl + 'index.html');
   mainWindow.on('closed', () => {
     mainWindow = null;
-    [fosWorker, edWorker, gWorker, tmsWorker, boWorker].forEach(w => { if (w && !w.isDestroyed()) w.close(); });
+    [fosWorker, gWorker, boWorker, ...Object.values(edWorkers), ...Object.values(tmsWorkers)].forEach(w => { if (w && !w.isDestroyed()) w.close(); });
   });
 }
 

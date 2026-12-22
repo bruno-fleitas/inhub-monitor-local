@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Inhub Monitor Local</title>
-  <link rel="stylesheet" href="./css/app.css?v=20261222-meli-1">
+  <link rel="stylesheet" href="./css/app.css?v=20261222-eev-1">
 </head>
 <body>
   <!-- LOGIN OVERLAY -->
@@ -27,6 +27,7 @@
     <nav>
       <button class="nav active" data-view="resumen">Resumen ejecutivo</button>
       <button class="nav nav-live" data-view="live-soldati">Soldati · Monitor en vivo</button>
+      <button class="nav nav-live" data-view="live-echeverria">Echeverría · Monitor en vivo</button>
       <button class="nav nav-live" data-view="meli-air" hidden>Meli Air en vivo</button>
       <button class="nav" data-view="operacion">Operación</button>
       <button class="nav" data-view="hu-soldati">Control HU · Soldati</button>
@@ -108,6 +109,7 @@
     </section>
 
     <section id="view-live-soldati" class="view"><div id="liveView"></div></section>
+    <section id="view-live-echeverria" class="view"><div id="liveView"></div></section>
     <section id="view-meli-air" class="view"><div id="meliAirView"></div></section>
     <section id="view-operacion" class="view"><article class="card"><h2>Operación</h2><div id="operationView" class="empty">Los resultados aparecerán acá.</div></article></section>
     <section id="view-hu-soldati" class="view"><div id="huViewSoldati" class="empty">Procesá el TMS de Soldati para ver su Control HU.</div></section>
