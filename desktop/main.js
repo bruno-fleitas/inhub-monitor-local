@@ -200,14 +200,13 @@ function openFosLogin() {
 }
 
 // ---------- EasyDocking ----------
-async function edPage(site) {
-  site = siteOf(site);
-  let edWorker = edWorkers[site];
-  if (!edWorker || edWorker.isDestroyed()) { edWorker = edWorkers[site] = hiddenWindow(ED_PARTITION); const w = edWorker; w.on('closed', () => { if (edWorkers[site] === w) edWorkers[site] = null; }); }
-  if (!edWorker.webContents.getURL().startsWith(edLoginUrl(site))) {
-    // La página de EasyDocking a veces tarda en terminar de cargar. Alcanza con que esté abierta
-    // en su dominio (la sesión ya está guardada), así que no se corta por una carga lenta.
-    try { await withTimeout(edWorker.loadURL(edLoginUrl(site)), 45000, 'EasyDocking tardó demasiado en abrir.'); }
+// Una sola ventana oculta para los dos sites, con una página liviana del dominio (no la aplicación
+// de EasyDocking, que queda corriendo y consume): la descarga del Excel solo necesita las cookies.
+async function edPage() {
+  let edWorker = edWorkers.shared;
+  if (!edWorker || edWorker.isDestroyed()) { edWorker = edWorkers.shared = hiddenWindow(ED_PARTITION); const w = edWorker; w.on('closed', () => { if (edWorkers.shared === w) edWorkers.shared = null; }); }
+  if (!edWorker.webContents.getURL().startsWith(ED_ORIGIN)) {
+    try { await withTimeout(edWorker.loadURL(ED_ORIGIN + '/robots.txt'), 45000, 'EasyDocking tardó demasiado en abrir.'); }
     catch (e) {
       await new Promise(r => setTimeout(r, 1500));
       if (!edWorker || edWorker.isDestroyed() || !edWorker.webContents.getURL().startsWith(ED_ORIGIN)) throw e;
@@ -217,7 +216,7 @@ async function edPage(site) {
 }
 
 async function fetchEasyDocking(opDay, site) {
-  const wc = await edPage(site);
+  const wc = await edPage();
   const date = validDay(opDay) ? opDay : isoDay(new Date());
   const url = edLoginUrl(site) + 'locations/excel/' + date + '/' + date + '/xls';
   const r = await wc.executeJavaScript(`(async () => {
@@ -244,7 +243,7 @@ function openEdLogin(site) {
   if (edLogins[site] && !edLogins[site].isDestroyed()) { edLogins[site].focus(); return; }
   const w = edLogins[site] = new BrowserWindow({ width: 1100, height: 820, title: 'Iniciar sesión en EasyDocking ' + SITES[site].name + ' (cerrá esta ventana al terminar)', webPreferences: { partition: ED_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true } });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  w.on('closed', () => { if (edLogins[site] === w) edLogins[site] = null; const k = edWorkers[site]; if (k && !k.isDestroyed()) k.close(); send('live:login-closed', { source: 'ed', site }); });
+  w.on('closed', () => { if (edLogins[site] === w) edLogins[site] = null; const k = edWorkers.shared; if (k && !k.isDestroyed()) k.close(); send('live:login-closed', { source: 'ed', site }); });
   w.loadURL(edLoginUrl(site)).catch(e => send('live:status', { source: 'ed', site, ok: false, message: 'No se pudo abrir EasyDocking: ' + e.message }));
 }
 

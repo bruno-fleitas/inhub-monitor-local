@@ -182,3 +182,11 @@ ECHEVERRÍA · MONITOR EN VIVO
   TMS conectado muestra otro centro, el monitor lo avisa y no usa esos datos.
 - Cada pestaña guarda sus ajustes por separado (proyectado, horarios, objetivo, bitácora, etc.).
 
+RENDIMIENTO (1.6.2)
+- Solo se redibuja la pestaña en vivo que está a la vista.
+- Sin sesión en FOS o EasyDocking de un site, no se reintenta en cada lectura: se espera a que
+  conectes (o 10 minutos). Antes abría la página de inicio de sesión cada 30 s y trababa la PC.
+- EasyDocking usa una sola ventana oculta liviana para los dos sites y el Excel se procesa solo si cambió,
+  con un worker que queda abierto (no se vuelve a cargar la librería de Excel en cada lectura).
+- HUs abiertas del TMS: como mucho una lectura por minuto por site.
+

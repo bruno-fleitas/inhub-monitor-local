@@ -439,6 +439,7 @@ async function refreshMlf() {
 }
 async function refreshTms(force) {
   if (!api()?.tmsHus || live.tmsBusy || (live.tmsPaused && !force)) return;
+  if (!force && live.tms?.at && Date.now() - live.tms.at < 55000) return; // HUs abiertas: como mucho una vez por minuto
   live.tmsBusy = true;
   try {
     const needFin = force || !live.tms?.finAt || Date.now() - live.tms.finAt > TMS_FIN_EVERY;
@@ -594,30 +595,56 @@ export function meliSnapshot() {
     tmsFile: tmsFile()
   };
 }
-export const meliRefreshNow = () => refresh();
+export const meliRefreshNow = () => refresh(true);
 
 // ---------- consulta ----------
-async function refresh() {
+// El Excel de EasyDocking se procesa en un worker que queda abierto (antes se creaba uno nuevo en
+// cada lectura y cada vez cargaba la librería de Excel entera) y solo cuando el archivo cambió.
+let regWorker = null;
+function regRun(payload) {
+  return new Promise((res, rej) => {
+    regWorker ||= new Worker(REG_URL);
+    const w = regWorker;
+    w.onmessage = e => { const m = e.data || {}; if (m.type === 'RESULT') res(m.result); if (m.type === 'ERROR') rej(new Error(m.message)); };
+    w.onerror = e => { w.terminate(); if (regWorker === w) regWorker = null; rej(new Error(e.message || 'Worker error')); };
+    w.postMessage(payload);
+  });
+}
+// Sin sesión no se insiste en cada lectura (abrir la página de inicio de sesión en segundo plano
+// cada 30 s trababa la máquina): se vuelve a probar al conectar o cada 10 minutos.
+const PAUSE_MS = 10 * 60 * 1000;
+const skip = until => until && Date.now() < until;
+async function refresh(force) {
   if (!api() || live.busy) return;
   live.busy = true; paintStatus();
-  const day = opDay();
-  const [fos, ed] = await Promise.all([api().fetchFos(SITE, day), api().fetchEasyDocking(day, SITE)]);
-  if (fos.ok) {
+  const day = opDay(), manual = force === true;
+  const off = { ok: false, paused: true };
+  const [fos, ed] = await Promise.all([
+    !manual && skip(live.fosPausedUntil) ? off : api().fetchFos(SITE, day),
+    !manual && skip(live.edPausedUntil) ? off : api().fetchEasyDocking(day, SITE)
+  ]);
+  if (fos.paused) { /* sin sesión: espera */ }
+  else if (fos.ok) {
     live.fos = fos.data; live.fosError = ''; live.fosNeedsLogin = false;
     const s = fosSummary(); if (s) { addSample(); saveInhubHist(s); meliRecordFos(); }
-  } else { live.fosError = fos.error; live.fosNeedsLogin = !!fos.needsLogin; }
-  if (ed.ok) {
+  } else { live.fosError = fos.error; live.fosNeedsLogin = !!fos.needsLogin; live.fosPausedUntil = fos.needsLogin ? Date.now() + PAUSE_MS : 0; }
+  if (fos.ok) live.fosPausedUntil = 0;
+  if (ed.paused) { /* sin sesión: espera */ }
+  else if (ed.ok && live.ed && ed.data.base64 === live.edB64 && ed.data.date === live.ed.date) {
+    live.ed.fetchedAt = ed.data.fetchedAt; live.edError = ''; live.edNeedsLogin = false; live.edPausedUntil = 0; // sin cambios: no se reprocesa
+  } else if (ed.ok) {
     try {
       const bin = atob(ed.data.base64), u8 = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       const file = new File([u8], 'easydocking_' + ed.data.date + '.xls');
-      const result = await onceWorker(REG_URL, { type: 'PROCESS_REGISTROS', file, day: ed.data.date });
+      const result = await regRun({ type: 'PROCESS_REGISTROS', file, day: ed.data.date });
+      live.edB64 = ed.data.base64; live.edPausedUntil = 0;
       live.ed = { ...result, date: ed.data.date, fetchedAt: ed.data.fetchedAt }; live.edError = ''; live.edNeedsLogin = false;
       // lo mismo alimenta el «Real automático» de Plan vs Real · Vehículos cuando no hay Arribos/Registros cargados
       state.sites[SITE].liveEd = { vehiclesByHour: result.vehiclesByHour, date: ed.data.date, fetchedAt: ed.data.fetchedAt || Date.now() };
       window.dispatchEvent(new CustomEvent('live:ed-update', { detail: { site: SITE } }));
     } catch (e) { live.edError = 'No se pudo procesar el Excel de EasyDocking: ' + e.message; }
-  } else { live.edError = ed.error; live.edNeedsLogin = !!ed.needsLogin; }
+  } else { live.edError = ed.error; live.edNeedsLogin = !!ed.needsLogin; live.edPausedUntil = ed.needsLogin ? Date.now() + PAUSE_MS : 0; }
   live.lastRun = new Date(); live.busy = false;
   paint();
   refreshTms();
@@ -1411,7 +1438,7 @@ export function liveView() {
     '<div id="lvData"></div>';
   $('lvFos').onclick = () => api().connectFos();
   $('lvEd').onclick = () => api().connectEasyDocking(SITE);
-  $('lvNow').onclick = () => refresh();
+  $('lvNow').onclick = () => { live.tmsPaused = false; refresh(true); };
   $('lvIv').onchange = e => { lsSet(LS.interval, Number(e.target.value)); schedule(); };
   $('lvFc').onchange = e => { const n = Number(e.target.value); lsSet(LS.projection, n > 0 ? { day: opDay(), v: n } : null); paint(); };
   $('lvEnd').onchange = e => { lsSet(LS.target, validHHMM(e.target.value) ? e.target.value : ''); if (!validHHMM(e.target.value)) e.target.value = targetTime(); paint(); };
@@ -1439,8 +1466,8 @@ export function initLive() {
   if (live.started || !api()) return;
   live.started = true;
   const mine = d => !d?.site || d.site === SITE; // TMS y EasyDocking avisan de qué site es la sesión
-  api().onLoginClosed(d => { if (!mine(d)) return; if (d?.source === 'tms') { live.tmsPaused = false; setTimeout(() => refreshTms(true), 800); } else if (d?.source !== 'bo' && d?.source !== 'google') setTimeout(refresh, 800); });
-  api().onStatus(d => { if (!mine(d)) return; if (d?.source === 'fos' && d.ok) setTimeout(refresh, 3000); if (d?.source === 'tms' && d.ok) { live.tmsPaused = false; setTimeout(() => refreshTms(true), 3000); } });
+  api().onLoginClosed(d => { if (!mine(d)) return; if (d?.source === 'tms') { live.tmsPaused = false; setTimeout(() => refreshTms(true), 800); } else if (d?.source !== 'bo' && d?.source !== 'google') setTimeout(() => refresh(true), 800); });
+  api().onStatus(d => { if (!mine(d)) return; if (d?.source === 'fos' && d.ok) setTimeout(() => refresh(true), 3000); if (d?.source === 'tms' && d.ok) { live.tmsPaused = false; setTimeout(() => refreshTms(true), 3000); } });
   window.addEventListener('gsheets:update', () => { if ($('lvData')) paint(); });
   window.addEventListener('live:tms-done', e => {
     if ((e.detail?.site || 'soldati') !== SITE) return;
@@ -1455,4 +1482,5 @@ export function initLive() {
   refresh();
   schedule();
 }
+try { (window.__lvDbg ||= {})[SITE] = { refresh, paint, refreshTms, live }; } catch { /* solo para pruebas */ }
 try { (window.__lvCanvas ||= {})[SITE] = { audPie: audPieCanvas, hu: huCanvas }; if (SITE === 'soldati') Object.assign(window.__lvCanvas, { audPie: audPieCanvas, hu: huCanvas }); } catch { /* solo para pruebas */ }
