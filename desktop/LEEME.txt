@@ -190,3 +190,12 @@ RENDIMIENTO (1.6.2)
   con un worker que queda abierto (no se vuelve a cargar la librería de Excel en cada lectura).
 - HUs abiertas del TMS: como mucho una lectura por minuto por site.
 
+CORRECCIONES 1.6.3
+- Exclusión: un TMS sin ingresos del día operativo (por ejemplo el de ayer) ya no se usa: antes todo el
+  archivo contaba como «días anteriores» y dejaba bipeado y Control HU en 0. Se avisa en el ajuste.
+  También avisa si lo excluido supera la mitad de lo bipeado del FOS.
+- Lo guardado del monitor se lee una sola vez y queda en memoria (con exclusiones grandes trababa la app).
+- TMS en vivo: HUs abiertas cada minuto con la pestaña a la vista; si no, cada 4 minutos.
+- Meli Air: arriba muestra la misma fila «Armado de HU · MELI Air» del Control HU. El CSV del TMS se usa
+  solo si es del día operativo (si no, avisa); el arrastre y el hora a hora no salen de un CSV de otro día.
+

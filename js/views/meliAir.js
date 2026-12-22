@@ -9,7 +9,7 @@ import { $ } from '../core/dom.js';
 import { nf, pf, esc } from '../core/formatters.js';
 import { onceWorker } from '../core/workers.js';
 import { copyElementImage } from '../ui/snapshot.js';
-import { meliSnapshot, meliRefreshNow } from './live.js?v=live-32';
+import { meliSnapshot, meliRefreshNow, meliHuRow } from './live.js?v=live-33';
 
 const SITE = 'soldati', WORKER = './workers/meliair.worker.js?v=meli-1';
 const LS = { cfg: 'meli_cfg_' + SITE, csv: 'meli_csv_' + SITE, unlock: 'meli_unlock' };
@@ -32,7 +32,15 @@ const unlocked = () => lsGet(LS.unlock, '') === OWNER;
 const ma = { csv: null, csvBusy: false, csvMsg: '', fileKey: '', timer: null, ready: false };
 
 // ---------- CSV del TMS ----------
-function csvFor(day) { const c = ma.csv || lsGet(LS.csv, null); return c && c.day === day ? (ma.csv = c) : null; }
+// El CSV solo sirve si tiene datos del día operativo (último movimiento después de la hora de inicio).
+// Un CSV de otro día daría un arrastre y un hora a hora falsos: se avisa y no se usa.
+function csvFor(day) {
+  const c = ma.csv || lsGet(LS.csv, null); ma.csvStale = null;
+  if (!c || c.day !== day) return null;
+  ma.csv = c;
+  if (!c.maxTs || c.maxTs < c.w0 + 15 * 60000) { ma.csvStale = c; return null; }
+  return c;
+}
 async function loadCsv(file, day, startHour) {
   if (!file || ma.csvBusy) return;
   ma.csvBusy = true; ma.csvMsg = 'Leyendo ' + file.name + '… 0%'; paint();
@@ -127,14 +135,18 @@ function compute() {
 // ---------- pintado ----------
 const tone = (v, ok) => v == null ? '' : ok ? 'ma-ok' : 'ma-bad';
 function kpis(d) {
-  const k = (l, v, sub, cls = '') => '<div class="ma-kpi ' + cls + '"><span>' + l + '</span><b>' + v + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+  const k = (l, v, sub, cls = '', tip = '') => '<div class="ma-kpi ' + cls + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><span>' + l + '</span><b>' + v + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
   const pBip = d.base ? 100 * d.cumBip / d.base : null, dif = d.bipMeli - d.objNow;
-  return '<div class="ma-kpis">' +
-    k('Arrastre días anteriores', N(d.backlog), d.csv ? 'pendiente a las ' + HH(d.st) : 'cargá el TMS') +
-    k('Arribado hoy', N(d.totArr), 'desde las ' + HH(d.st)) +
+  const hu = meliHuRow();
+  const huRow = hu ? '<div class="ma-hu"><div class="ma-hu-t">Igual al Control HU · Armado de HU MELI Air (FOS)</div><div class="ma-kpis ma-kpis-hu">' +
+    k('Etiquetado', N(hu.et), 'total del FOS') + k('HU abierto', N(hu.ab)) + k('HU cerrado', N(hu.ce)) + k('Pendiente de HU', N(hu.pend), 'sin HU ahora', 'ma-warn') +
+    k('% avance', P(hu.av), '(abierto + cerrado) ÷ etiquetado', tone(hu.av, hu.av >= 99.5)) + '</div></div>' : '';
+  const firstLive = d.snap.samples.length ? d.snap.samples[0][0] : null, desde = d.csv ? HH(d.st) : firstLive ? hm(firstLive) + ' (app abierta)' : '—';
+  return huRow + '<div class="ma-kpis">' +
+    k('Arrastre días anteriores', N(d.backlog), d.csv ? 'sin HU a las ' + HH(d.st) + ' de otros días' : 'cargá el TMS de hoy', '', 'Piezas Meli Air que ingresaron otro día (hasta 7 días atrás) y a las ' + HH(d.st) + ' de hoy seguían sin HU. Sale del CSV del TMS de hoy.') +
+    k('Arribado hoy', N(d.totArr), 'desde las ' + desde) +
     k('Bipeado en HU', N(d.cumBip), d.bipOld ? N(d.bipOld) + ' del arrastre' : '') +
     k('% bipeado', P(pBip), 'sobre arrastre + arribado', tone(pBip, pBip >= 99.5)) +
-    k('Pendiente sin HU', N(d.lastQ ?? d.pendFos), d.backlog != null ? 'con arrastre' + (d.pendFos != null ? ' · FOS del día ' + N(d.pendFos) : '') : d.pendFos != null ? 'FOS en vivo' : '', 'ma-warn') +
     k('Objetivo a esta hora', N(d.objNow), 'del día ' + N(d.objDay) + ' (' + N(d.c.obj) + '/h)') +
     k('Bipeado Meli Air vs objetivo', (dif >= 0 ? '+' : '') + N(dif), N(d.bipMeli) + ' desde las ' + HH(d.c.from), tone(dif, dif >= 0)) +
     k('Velocidad última hora', N(d.vel), 'pzs/h', tone(d.vel, d.vel >= d.c.obj)) +
@@ -198,7 +210,7 @@ function status(d) {
   const s = d.snap, chip = (l, ok, txt) => '<span class="lv-chip ' + (ok ? 'ok' : 'warn') + '">' + l + ': ' + txt + '</span>';
   return chip('FOS', s.fosOk && s.samples.length, s.fosOk ? (s.samples.length ? 'en vivo · ' + N(s.samples.length) + ' lecturas hoy' : 'esperando lectura') : s.fosNeedsLogin ? 'conectá el FOS en el monitor en vivo' : (s.fosError || 'sin datos')) +
     chip('TMS en vivo', s.tmsOk, s.tmsOk ? 'conectado' : 'conectá el TMS en el monitor en vivo') +
-    chip('CSV TMS', !!d.csv, d.csv ? esc(d.csv.name) + ' · hasta ' + hm(d.csv.maxTs) : 'sin cargar (completa las horas sin lecturas)');
+    chip('CSV TMS', !!d.csv, d.csv ? esc(d.csv.name) + ' · hasta ' + hm(d.csv.maxTs) : ma.csvStale ? '«' + esc(ma.csvStale.name) + '» es de otro día (último dato ' + new Date(ma.csvStale.maxTs).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) + '): no se usa, cargá el de hoy' : 'sin cargar (completa las horas sin lecturas)');
 }
 function paint() {
   const host = $('meliAirView'); if (!host || !ma.ready) return;

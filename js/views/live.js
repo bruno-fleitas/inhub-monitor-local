@@ -69,8 +69,15 @@ const live = {
 };
 
 // ---------- utilidades ----------
-const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
+// Lo guardado se lee del disco una sola vez y queda en memoria (antes se volvía a leer y convertir en
+// cada cálculo; con un archivo de exclusión grande eso trababa la app). Solo este monitor escribe sus claves.
+const MEM = new Map();
+const lsGet = (k, d) => {
+  if (MEM.has(k)) { const v = MEM.get(k); return v === undefined ? d : v; }
+  let v; try { const raw = localStorage.getItem(k); v = raw === null ? undefined : JSON.parse(raw); } catch { v = undefined; }
+  MEM.set(k, v); return v === undefined ? d : v;
+};
+const lsSet = (k, v) => { MEM.set(k, v); try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
 const hora = iso => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: TZ });
 const fecha = iso => new Date(iso).toLocaleDateString('es-AR', { timeZone: TZ });
 const fechaHora = iso => iso ? new Date(iso).toLocaleString('es-AR', { hourCycle: 'h23', timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
@@ -117,8 +124,13 @@ const opDayLabel = () => { const [y, m, d] = opDay().split('-'); return d + '/' 
 // Inicio del inhub, MELI Air y modo del archivo: se guardan siempre.
 // Cantidad manual y archivo: valen para el día operativo en que se cargaron.
 let excFile = null; // último archivo cargado (para recalcular si cambia la hora de inicio o el modo)
+// Un TMS sin ingresos del día operativo es de otro día: con él «días anteriores» sería todo el archivo
+// (pasó con el TMS de ayer: restaba 310.755 piezas y dejaba el monitor en 0). No se usa.
+const excValid = c => !c || c.mode === 'todos' || ((c.dentro || 0) + (c.antes || 0) + (c.post00 || 0)) > 0;
+const excRejectMsg = name => 'El TMS «' + name + '» no tiene ingresos del día operativo ' + opDay().split('-').reverse().join('/') + ': es de otro día, no se usa para excluir. Cargá el TMS de hoy.';
 function adj() {
   const a = lsGet(LS.adjust, {}) || {}, day = opDay(), same = a.day === day;
+  if (same && a.csv && !excValid(a.csv)) { live.excRejected = a.csv.fileName; a.csv = null; lsSet(LS.adjust, a); }
   return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, huStart: Number.isInteger(a.huStart) ? a.huStart : 0, excludeAir: a.excludeAir !== false, fileMode: ['fuera', 'horario', 'todos'].includes(a.fileMode) ? a.fileMode : 'fuera',
     huAllDays: a.huAllDays === true, fosSel: same && Array.isArray(a.fosSel) ? a.fosSel : null,
     manual: same ? Math.max(0, Number(a.manual) || 0) : 0, csv: same ? a.csv || null : null };
@@ -159,6 +171,8 @@ async function procesarExclusion(file) {
   try {
     const st = adj().startHour, hs = huStartHour();
     const r = await onceWorker(EXC_URL, { type: 'PROCESS_EXCLUSION', file, day: opDay(), startHour: st, huStartHour: hs, mode: adj().fileMode }, p => { if (info) info.textContent = 'Leyendo ' + file.name + '… ' + Math.round(p * 100) + '%'; });
+    if (!excValid(r)) { live.excRejected = file.name; if (info) info.textContent = '⚠ ' + excRejectMsg(file.name); paint(); return; }
+    live.excRejected = '';
     excFile = file;
     saveAdj({ csv: { count: r.count, mode: r.mode, fileName: r.fileName, startHour: st, day: r.day, unicos: r.unicos, antes: r.antes, post00: r.post00, times: r.times, dentro: r.dentro, anteriores: r.anteriores, sinFecha: r.sinFecha, byZone: r.byZone, sinZona: r.sinZona, huStart: r.huStart, huKeep: r.huKeep, at: Date.now() } });
   } catch (e) { if (info) info.textContent = '⚠ ' + e.message; return; }
@@ -202,7 +216,7 @@ function adjInfoText() {
   const s = fosSummary(), air = a.excludeAir && s ? s.meliAir : 0;
   if (a.excludeAir) parts.unshift('MELI Air: ' + (s ? N(air) : '—') + ' (zonas _A)');
   return '<b>Día operativo ' + opDayLabel() + '</b> (hasta las ' + hh(a.startHour) + ' del día siguiente) · ' +
-    (parts.length ? '<b>Total a excluir de los bipeados FOS: ' + N(excluded() + air) + '</b> · ' + parts.join(' · ') : 'Sin exclusiones cargadas para este día.');
+    (parts.length ? '<b>Total a excluir de los bipeados FOS: ' + N(excluded() + air) + '</b> · ' + parts.join(' · ') : 'Sin exclusiones cargadas para este día.') + (live.excRejected && !c ? ' <b class="lv-warn-txt">⚠ ' + esc(excRejectMsg(live.excRejected)) + '</b>' : '') + (c && fosReps().length && excluded() > 0.5 * sum(fosReps(), repTot) ? ' <b class="lv-warn-txt">⚠ Se excluye más de la mitad de lo bipeado del FOS: revisá que el archivo sea el TMS de hoy.</b>' : '');
 }
 
 // Inhub neto (FOS − MELI Air − exclusiones) del día operativo, para el % auditado de la Auditoría PLO
@@ -439,7 +453,9 @@ async function refreshMlf() {
 }
 async function refreshTms(force) {
   if (!api()?.tmsHus || live.tmsBusy || (live.tmsPaused && !force)) return;
-  if (!force && live.tms?.at && Date.now() - live.tms.at < 55000) return; // HUs abiertas: como mucho una vez por minuto
+  // HUs abiertas: como mucho una vez por minuto con la pestaña (o Meli Air) a la vista; si no, cada 4 minutos
+  const seen = visible() || (SITE === 'soldati' && document.getElementById('view-meli-air')?.classList.contains('active'));
+  if (!force && live.tms?.at && Date.now() - live.tms.at < (seen ? 55000 : 240000)) return;
   live.tmsBusy = true;
   try {
     const needFin = force || !live.tms?.finAt || Date.now() - live.tms.finAt > TMS_FIN_EVERY;
@@ -596,6 +612,12 @@ export function meliSnapshot() {
   };
 }
 export const meliRefreshNow = () => refresh(true);
+// La misma fila «Armado de HU · MELI Air» del Control HU (con sus exclusiones), para que la pestaña
+// Meli Air muestre exactamente esos números.
+export function meliHuRow() {
+  const h = huRowsFos(); if (!h?.air) return null;
+  const a = h.air; return { et: a.etiquetado, ab: a.abierto, ce: a.cerrado, pend: a.pendiente, av: a.etiquetado ? 100 * (a.abierto + a.cerrado) / a.etiquetado : null };
+}
 
 // ---------- consulta ----------
 // El Excel de EasyDocking se procesa en un worker que queda abierto (antes se creaba uno nuevo en
