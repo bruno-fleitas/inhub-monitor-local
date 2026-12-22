@@ -41,7 +41,9 @@ const LS = {
   mlf: 'live_mlf_' + SITE,           // ocupación MLF leída por HU { hu: [porcentaje, leído_ms] }
   dims: 'live_bo_dims',              // medidas del back office { shipment: [largo, ancho, alto, peso_g] }
   cmp: 'live_cmp_' + SITE,           // bitácora FOS vs TMS por día operativo { día: [filas] }
-  cortes: 'live_cortes_' + SITE      // rango de los cortes horarios { from, to }
+  cortes: 'live_cortes_' + SITE,     // rango de los cortes horarios { from, to }
+  meliFos: 'live_meli_fos_' + SITE,  // Meli Air: lecturas del FOS del día operativo { day, s: [[t, etiq, en HU, cerrado]] }
+  meliTms: 'live_meli_tms_' + SITE   // Meli Air: piezas por usuario y hora desde el TMS en vivo
 };
 const EXC_URL = './workers/exclusion.worker.js?v=live-4';
 
@@ -436,6 +438,7 @@ async function refreshTms(force) {
       t.open = r.data.created?.items || []; t.totOpen = r.data.created?.tot || t.open.length; t.at = Date.now();
       if (r.data.finished) { t.fin = r.data.finished.items || []; t.totFin = r.data.finished.tot || t.fin.length; t.finAt = Date.now(); }
       live.tms = t; live.tmsError = ''; live.tmsNeedsLogin = false; live.tmsPaused = false;
+      meliRecordTms();
       await refreshMlf();
     } else {
       live.tmsError = r.needsLogin ? '' : r.error; live.tmsNeedsLogin = !!r.needsLogin;
@@ -518,6 +521,64 @@ function medidasModal(prefill) {
   };
 }
 
+// ---------- Meli Air en vivo (lo usa la pestaña «Meli Air en vivo») ----------
+// Zonas Meli Air: terminadas en _A (y _B si aparece). Cada lectura del FOS guarda etiquetado, en HU
+// (abierto + cerrado) y cerrado de esas zonas; la pestaña arma el hora a hora con las diferencias.
+const isMeliZone = z => /_[AB]$/i.test(String(z || '').trim());
+function meliFosNow() {
+  const reps = fosReps(); if (!reps.length) return null;
+  let et = 0, pr = 0, ce = 0;
+  for (const r of reps) for (const g of r.data?.cpts || []) for (const d of g.details || []) {
+    if (!isMeliZone(d.zone)) continue;
+    et += Number(d.totalInhub) || 0; pr += Number(d.processed) || 0; ce += Number(d.totalClosed) || 0;
+  }
+  return { et, pr: Math.min(pr, et), ce };
+}
+function meliRecordFos() {
+  const n = meliFosNow(); if (!n) return;
+  const day = opDay(); let m = lsGet(LS.meliFos, null);
+  if (!m || m.day !== day || !Array.isArray(m.s)) m = { day, s: [] };
+  m.s.push([Date.now(), n.et, n.pr, n.ce]);
+  if (m.s.length > 2200) m.s = m.s.slice(-2200);
+  lsSet(LS.meliFos, m);
+  window.dispatchEvent(new CustomEvent('live:meli-update'));
+}
+// TMS en vivo: cada lectura compara las piezas de cada HU Meli Air con la anterior y la diferencia se le
+// suma al usuario que la movió, en la hora de la lectura. Al conectar por primera vez solo toma la base.
+function meliRecordTms() {
+  const day = opDay(), now = Date.now(), h = new Date(now).getHours();
+  let m = lsGet(LS.meliTms, null);
+  if (!m || m.day !== day) m = { day, last: 0, hu: {}, u: {}, seen: {} };
+  const first = !m.last, rows = tmsHuRows().filter(x => isMeliZone(x.z));
+  for (const x of rows) {
+    const n = Number(x.n) || 0, prev = m.hu[x.h];
+    let add = 0;
+    if (prev == null) { const tc = Date.parse(x.tc || '') || 0; if (!first && tc >= m.last - 120000) add = n; }
+    else if (n > prev) add = n - prev;
+    m.hu[x.h] = n;
+    if (add > 0 && x.u) { const u = (m.u[x.u] ||= {}); u[h] = (u[h] || 0) + add; }
+    const ut = Date.parse(x.ut || '') || 0; if (x.u && ut > (m.seen[x.u] || 0)) m.seen[x.u] = ut;
+  }
+  m.last = now;
+  lsSet(LS.meliTms, m);
+  window.dispatchEvent(new CustomEvent('live:meli-update'));
+}
+export function meliSnapshot() {
+  const fosLs = lsGet(LS.meliFos, null), tmsLs = lsGet(LS.meliTms, null), day = opDay();
+  const mins = Math.max(1, Number(huConfig(SITE).activeMinutes) || 10), now = Date.now();
+  const rows = tmsFresh() ? tmsHuRows().filter(x => isMeliZone(x.z)) : [];
+  const activos = new Set(rows.filter(x => x.u && now - (Date.parse(x.ut || '') || 0) <= mins * 60000).map(x => x.u));
+  return {
+    day, startHour: adj().startHour, now,
+    fos: meliFosNow(), fosAt: live.lastRun ? live.lastRun.getTime() : null, fosOk: !!live.fos && !live.fosError, fosError: live.fosError, fosNeedsLogin: live.fosNeedsLogin,
+    samples: fosLs && fosLs.day === day ? fosLs.s : [],
+    tms: tmsLs && tmsLs.day === day ? tmsLs : null, tmsOk: tmsFresh(), tmsNeedsLogin: live.tmsNeedsLogin,
+    activos: [...activos], activeMins: mins, abiertas: rows.filter(x => x.est === 'Abierta').length,
+    tmsFile: tmsFile()
+  };
+}
+export const meliRefreshNow = () => refresh();
+
 // ---------- consulta ----------
 async function refresh() {
   if (!api() || live.busy) return;
@@ -526,7 +587,7 @@ async function refresh() {
   const [fos, ed] = await Promise.all([api().fetchFos(SITE, day), api().fetchEasyDocking(day)]);
   if (fos.ok) {
     live.fos = fos.data; live.fosError = ''; live.fosNeedsLogin = false;
-    const s = fosSummary(); if (s) { addSample(); saveInhubHist(s); }
+    const s = fosSummary(); if (s) { addSample(); saveInhubHist(s); meliRecordFos(); }
   } else { live.fosError = fos.error; live.fosNeedsLogin = !!fos.needsLogin; }
   if (ed.ok) {
     try {

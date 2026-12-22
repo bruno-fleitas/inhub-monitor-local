@@ -152,3 +152,21 @@ COPIAR IMAGEN DEL CONTROL HU EN VIVO
 - «Copiar imagen»: la de siempre, con «Users activos» del CSV de TMS.
 - «Copiar imagen con conectados en vivo»: la misma imagen pero la columna de usuarios sale del TMS en
   vivo (columna «En vivo (TMS)» en lugar de «Users activos»). Aparece solo si el TMS está conectado.
+
+MELI AIR EN VIVO (PESTAÑA PRIVADA)
+- No aparece en el menú. Se abre con Ctrl+Shift+M y el usuario habilitado (BruFle); después queda
+  en el menú de esa computadora. «Ocultar pestaña» la vuelve a esconder.
+  Es un filtro para que no se vea, no una protección: no guarda datos de nadie más.
+- Zonas Meli Air: terminadas en _A (y _B si aparece).
+- Datos en vivo: cada lectura del FOS del monitor en vivo (etiquetado y en HU de esas zonas) y el TMS en
+  vivo (usuarios activos y piezas por usuario: el crecimiento de cada HU se le suma al último usuario
+  que la movió). La tabla hora a hora se arma mientras la app está abierta.
+- CSV del TMS (el de Resumen ejecutivo se toma solo, o «Cargar CSV del TMS»): completa las horas sin
+  lecturas con datos exactos por minuto, el arrastre de días anteriores (pendientes de los últimos 7 días
+  a la hora de inicio) y el tiempo activo de cada usuario. Desde la última hora del CSV sigue en vivo.
+- Métricas: arribó, acumulado a bipear, bipeado en HU, % bipeado, quedó sin HU, % sin HU, % arribado y
+  % bipeado acumulado, objetivo por hora (858 por defecto, editable) y diferencia (la hora en curso
+  contra el objetivo proporcional), usuarios y piezas por usuario, minutos ociosos (minutos seguidos sin
+  bipeo con piezas pendientes, desde «Ocioso desde» minutos), velocidad de la última hora, necesaria,
+  proyección al cierre, curva de arribo y productividad por usuario hora a hora.
+

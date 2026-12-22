@@ -1310,3 +1310,51 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .lv-audpie-kpis{grid-template-columns:repeat(3,1fr)}
 @container (min-width:500px){.lv-audpie-kpis{grid-template-columns:repeat(5,1fr)}}
 .lv-audpie-kpis span{white-space:normal!important;line-height:1.15;min-height:2.3em;display:flex!important;align-items:center;justify-content:center;text-transform:none!important;font-size:10px!important}
+/* ===== Meli Air en vivo ===== */
+.nav[hidden]{display:none!important}
+.ma-head .ma-title{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.ma-head h2{margin:0}
+.ma-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:12px 0}
+.ma-kpi{background:linear-gradient(145deg,#101c31,#0d1729);border:1px solid #34455f;border-radius:12px;padding:10px 12px;color:#fff;text-align:center;display:flex;flex-direction:column;justify-content:center;min-height:88px}
+.ma-kpi span{font-size:11px;font-weight:800;letter-spacing:.3px;color:#9fb3cf;text-transform:uppercase}
+.ma-kpi b{font-size:27px;line-height:1.15;margin:3px 0}
+.ma-kpi small{font-size:11px;color:#8ea3c0}
+.ma-kpi.ma-ok{border:2px solid #22c55e}.ma-kpi.ma-ok b{color:#4ade80}
+.ma-kpi.ma-bad{border:2px solid #ef4444}.ma-kpi.ma-bad b{color:#f87171}
+.ma-kpi.ma-warn b{color:#ffd400}
+.ma-card{background:linear-gradient(145deg,#101c31,#0d1729);border:1px solid #34455f;border-radius:14px;padding:14px 16px;color:#eef3fb;margin-top:12px}
+.ma-card h3{margin:0;font-size:18px;color:#fff}
+.ma-card-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid #2b3d55;padding-bottom:8px;margin-bottom:8px}
+.ma-sub{font-size:12px;color:#9aaecb}
+.ma-legend{display:flex;gap:12px;align-items:center;font-size:12px;color:#cbd8eb;flex-wrap:wrap}
+.ma-legend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:-6px}
+.lg-bar{background:#3b82f6}.lg-bip{background:#22c55e}.lg-q{background:#f87171}.lg-obj{background:#ffd400;height:3px!important}
+.ma-svg{width:100%;height:auto;display:block}
+.ma-grid{stroke:#24364f;stroke-width:1}.ma-ax{fill:#94a8c4;font-size:11px;font-weight:700}
+.ma-bar{fill:#3b82f6;opacity:.85}
+.ma-bip{fill:none;stroke:#22c55e;stroke-width:3}.ma-bip-pt{fill:#22c55e;stroke:#0d1729;stroke-width:1.5}
+.ma-q{fill:none;stroke:#f87171;stroke-width:2.5;stroke-dasharray:6 4}.ma-q-pt{fill:#f87171}
+.ma-obj{stroke:#ffd400;stroke-width:2.5}
+.ma-now{stroke:#fff;stroke-width:1;stroke-dasharray:3 3;opacity:.7}
+.ma-scroll{overflow-x:auto}
+.ma-table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+.ma-table th{background:#1e3a66;color:#fff;font-weight:800;padding:8px 8px;text-align:center;white-space:normal;font-size:12px;line-height:1.2}
+.ma-table td{padding:5px 8px;text-align:center;border-bottom:1px solid #22344c;color:#e8eef8}
+.ma-table tr.ma-inmeli td{background:#14253d}
+.ma-table tr.ma-dim td{color:#5d708c}
+.ma-table td.ma-h{font-weight:800}
+.ma-table td.ma-b{font-weight:800;color:#fff}
+.ma-table td.ma-pos{color:#4ade80;font-weight:800}.ma-table td.ma-neg{color:#f87171;font-weight:800}
+.ma-table td.ma-src{font-size:11px;color:#8ea3c0}
+.ma-table tr.ma-tot td{background:#0b1322;color:#ffd400;font-weight:800;border-top:2px solid #ffd400}
+.ma-tag{font-style:normal;font-size:10px;font-weight:800;color:#0d1729;background:#ffd400;border-radius:6px;padding:1px 5px;margin-left:4px}
+.ma-users td.ma-u{text-align:left;font-weight:700}
+.ma-heat{background:rgba(34,197,94,var(--a))}
+.ma-on{color:#4ade80;font-weight:800}.ma-off{color:#5d708c}
+.ma-foot{font-size:11px;color:#8ea3c0;margin:8px 0 0}
+.ma-modal{position:fixed;inset:0;background:#0008;display:grid;place-items:center;z-index:9999}
+.ma-modal-box{background:#fff;border-radius:14px;padding:20px 24px;min-width:300px;box-shadow:0 20px 50px #0006}
+.ma-modal-box h3{margin:0 0 8px}.ma-modal-box input{width:100%;padding:8px;font-size:15px;box-sizing:border-box}
+.ma-modal-b{display:flex;gap:8px;margin-top:12px}
+.ma-prop{display:block;font-size:10px;color:#ffd400;font-weight:700}
+.ma-snapping .ma-src{display:none}
