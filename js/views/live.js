@@ -1227,6 +1227,8 @@ function paint() {
   if (fi && document.activeElement !== fi) { fi.value = pi.manual ? pi.v : ''; fi.placeholder = pi.v ? nf.format(pi.v) : 'paquetes'; }
   if (fs) fs.textContent = pi.v ? (pi.manual ? 'escrito a mano (borralo para volver al automático)' : 'automático: ' + pi.src) : 'sin proyectado: conectá Google o escribilo';
   const host = $('lvData'); if (!host) return;
+  // al elegir una opción de una lista se suelta el foco, así el cuadro se actualiza enseguida
+  if (!host.dataset.selBlur) { host.dataset.selBlur = '1'; host.addEventListener('change', e => { if (e.target.tagName === 'SELECT') e.target.blur(); }, true); }
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
