@@ -1307,3 +1307,6 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 /* si el cuadro es angosto: torta arriba y tarjetas 2 × 2 abajo */
 @container (max-width:639px){.lv-audpie-body{grid-template-columns:1fr!important}.lv-audpie-chart{margin:auto}.lv-audpie-cards{grid-template-columns:1fr 1fr}}
 @container (max-width:380px){.lv-audpie-cards{grid-template-columns:1fr}}
+.lv-audpie-kpis{grid-template-columns:repeat(3,1fr)}
+@container (min-width:500px){.lv-audpie-kpis{grid-template-columns:repeat(5,1fr)}}
+.lv-audpie-kpis span{white-space:normal!important;line-height:1.15;min-height:2.3em;display:flex!important;align-items:center;justify-content:center;text-transform:none!important;font-size:10px!important}

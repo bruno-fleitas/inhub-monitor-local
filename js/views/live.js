@@ -1024,9 +1024,9 @@ function audPieCanvas() {
   txt('Desvíos de auditoría · PLO Soldati', 30, 40, { size: 26 }); txt(title + ' · Google Sheets', 30, 70, { size: 14, w: 'normal', color: '#9aaecb' });
   g.fillStyle = '#2b3d55'; g.fillRect(30, 90, W - 60, 1);
   // KPIs
-  const kp = [['BIPEADO AUDITADO', N(r.bip)], ['% AUDITADO S/ INHUB', P(r.pAud)], ['TOTAL DESVÍOS', N(des)], ['% DESVÍO S/ BIPEADO', P(pDesBip), true]];
-  const kw = (W - 60 - 3 * 12) / 4;
-  kp.forEach(([l, val, main], i) => { const x = 30 + i * (kw + 12); rr(x, 106, kw, 78, 10, '#17243a', main ? '#ffd400' : '#33465f', main ? 2.5 : 1.2); txt(l, x + kw / 2, 128, { size: 12, color: '#92a8c5', align: 'center' }); txt(val, x + kw / 2, 160, { size: main ? 30 : 27, color: main ? '#ffd400' : '#fff', align: 'center' }); });
+  const kp = [['HUs AUDITADAS', N(r.hus)], ['BIPEADO AUDITADO', N(r.bip)], ['% AUDITADO S/ INHUB', P(r.pAud)], ['TOTAL DESVÍOS', N(des)], ['% DESVÍO S/ BIPEADO', P(pDesBip), true]];
+  const kw = (W - 60 - 4 * 12) / 5;
+  kp.forEach(([l, val, main], i) => { const x = 30 + i * (kw + 12); rr(x, 106, kw, 78, 10, '#17243a', main ? '#ffd400' : '#33465f', main ? 2.5 : 1.2); txt(l, x + kw / 2, 128, { size: 11.5, color: '#92a8c5', align: 'center' }); txt(val, x + kw / 2, 160, { size: main ? 30 : 27, color: main ? '#ffd400' : '#fff', align: 'center' }); });
   // torta
   const cx = 292, cy = 362, R = 120, Ri = 64;
   g.beginPath(); g.arc(cx, cy, R + 7, 0, Math.PI * 2); g.fillStyle = '#243752'; g.fill();
@@ -1073,7 +1073,7 @@ function paintAudPie() {
   const opt = (val, l) => '<option value="' + val + '"' + (val === day ? ' selected' : '') + '>' + l + '</option>';
   return '<section class="lv-audpie-wrap"><div class="lv-cortes-filter" data-snap-hide><label>Día <select id="lvAudPieDay">' + v.rows.map(x => opt(x.d, dmy(x.d))).join('') + opt('*', 'Período (' + (live.audDays ? 'últ. ' + live.audDays : 'todos') + ')') + '</select></label></div>' +
     '<div class="lv-audpie" id="lvAudPie"><div class="lv-audpie-head"><div><h3>Desvíos de auditoría · PLO Soldati</h3><p>' + title + ' · Google Sheets</p></div></div>' +
-    '<div class="lv-audpie-kpis"><div><span>Bipeado auditado</span><b>' + N(r.bip) + '</b></div><div><span>% auditado s/ inhub</span><b>' + P(r.pAud) + '</b></div><div><span>Total desvíos</span><b>' + N(des) + '</b></div><div class="lv-audpie-main ' + (des ? 'bad' : 'ok') + '"><span>% desvío s/ bipeado</span><b>' + P(pDesBip) + '</b></div></div>' +
+    '<div class="lv-audpie-kpis"><div><span>HUs auditadas</span><b>' + N(r.hus) + '</b></div><div><span>Bipeado auditado</span><b>' + N(r.bip) + '</b></div><div><span>% auditado s/ inhub</span><b>' + P(r.pAud) + '</b></div><div><span>Total desvíos</span><b>' + N(des) + '</b></div><div class="lv-audpie-main ' + (des ? 'bad' : 'ok') + '"><span>% desvío s/ bipeado</span><b>' + P(pDesBip) + '</b></div></div>' +
     '<div class="lv-audpie-body"><div class="lv-audpie-chart"><div class="lv-audpie-pie" style="background:conic-gradient(' + grad + ')"><div>' + N(des) + '<small>desvíos</small></div></div>' + audPieLabels(items, des) + '</div><div class="lv-audpie-cards">' +
     items.map(x => '<div class="lv-audpie-card" style="--c:' + x.c + '"><div class="t"><b><i></i>' + x.l + '</b><span class="q">' + N(x.n) + '</span></div><div class="s"><span><b>' + P(des ? 100 * x.n / des : 0) + '</b> de desvíos</span><span><b>' + P(r.bip ? 100 * x.n / r.bip : null) + '</b> s/ bipeado</span></div></div>').join('') +
     '</div></div><div class="lv-audpie-foot">TOTAL · ' + N(des) + ' desvíos sobre ' + N(r.bip) + ' bipeados auditados = ' + P(pDesBip) + '</div></div>' +

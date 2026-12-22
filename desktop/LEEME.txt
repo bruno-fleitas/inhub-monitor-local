@@ -142,7 +142,7 @@ Para actualizar a una versión nueva: reemplazá la carpeta completa (lo guardad
   siguen usando «Verde desde». Vale también para la imagen copiada.
 
 TORTA DE DESVÍOS DE AUDITORÍA (MONITOR EN VIVO, ABAJO A LA IZQUIERDA)
-- Sale de la planilla de auditorías (Google). Arriba: bipeado auditado, % auditado sobre el inhub,
+- Sale de la planilla de auditorías (Google). Arriba: HUs auditadas, bipeado auditado, % auditado sobre el inhub,
   total de desvíos y % desvío sobre bipeado (faltantes + sobrantes + cruzados + sin manifestar ÷ bipeado).
 - La torta reparte los desvíos por tipo con cantidad, % de los desvíos y % sobre el bipeado; cada
   porción tiene su etiqueta con línea (tipo, cantidad y %).
