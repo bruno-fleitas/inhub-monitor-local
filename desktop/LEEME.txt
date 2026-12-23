@@ -60,7 +60,9 @@ PLAN VS REAL · VEHÍCULOS (CUADRO PARA WHATSAPP)
 
 VIERNES: DÍAS DEL FOS (VIERNES + SÁBADO + DOMINGO + LUNES)
 - Lo que entra el viernes y sale el lunes figura en el reporte del lunes del FOS. La app suma sola los
-  días siguientes con piezas (sábado, domingo y lunes) al bipeado y a la velocidad.
+  días siguientes con piezas al bipeado y a la velocidad: revisa los 8 días que vienen y no corta en un
+  día vacío, así con feriados (jueves, viernes feriado, sábado, lunes, martes...) toma todos los días
+  donde el FOS repartió los shipments. Si elegiste días a mano, un día nuevo que aparece se suma solo.
 - En "Ajuste del inhub" > "Días del FOS" ves cada día con sus piezas y podés marcar o desmarcar
   (también el reporte con fecha del mismo viernes). "Automático" vuelve a lo de siempre.
 - "Control HU con los días siguientes": agrega los CPT del lunes como filas aparte ("lun 00").

@@ -164,21 +164,26 @@ async function fosGet(url) {
 // opDay (YYYY-MM-DD) lo decide la página: entre las 00:00 y la hora de inicio del inhub sigue siendo el día anterior.
 const validDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const dayToDate = v => { const [y, m, d] = v.split('-').map(Number); return new Date(y, m - 1, d, 12, 0, 0); };
+const fosEmpty = new Map(); // facility|día → cuándo dio vacío
 async function fetchFosReports(site, opDay) {
   const facility = (SITES[site] || SITES.soldati).facility;
   const base = validDay(opDay) ? dayToDate(opDay) : new Date();
   const reports = [];
   // Reporte con fecha del mismo día operativo (por si se quiere sumar, p. ej. los viernes). No corta si falla.
   try { reports.push({ day: isoDay(base), data: await fosGet(reportUrl(facility, isoDay(base))), own: true }); } catch (e) { /* opcional */ }
-  // Días siguientes: el primero siempre; después, mientras tengan piezas. Sábado y domingo vacíos no cortan,
-  // así un viernes llega hasta el lunes (sábado + domingo + lunes).
+  // Días siguientes: se recorren los 8 días que vienen y se suman los que tengan piezas (el primero
+  // siempre). No corta en un día vacío: con feriados (p. ej. jueves con piezas, viernes feriado y
+  // después sábado, lunes, martes...) el monitor OOT reparte los shipments en varios días.
+  // Un día que dio vacío no se vuelve a pedir por 5 minutos, para no cargar al FOS.
   const d = new Date(base);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 8; i++) {
     d.setDate(d.getDate() + 1);
-    const day = isoDay(d), data = await fosGet(reportUrl(facility, day));
+    const day = isoDay(d), key = facility + '|' + day;
+    if (i > 0 && fosEmpty.get(key) > Date.now() - 5 * 60000) continue;
+    const data = await fosGet(reportUrl(facility, day));
     const total = Number(data?.summary?.totalInhub) || 0;
+    if (total) fosEmpty.delete(key); else fosEmpty.set(key, Date.now());
     if (total || i === 0) reports.push({ day, data });
-    if (!total && i > 0 && d.getDay() !== 0 && d.getDay() !== 6) break;
   }
   return { facility, fetchedAt: Date.now(), reports };
 }

@@ -9,7 +9,7 @@ import { $ } from '../core/dom.js';
 import { nf, pf, esc } from '../core/formatters.js';
 import { onceWorker } from '../core/workers.js';
 import { copyElementImage } from '../ui/snapshot.js';
-import { meliSnapshot, meliRefreshNow, meliHuRow } from './live.js?v=live-33';
+import { meliSnapshot, meliRefreshNow, meliHuRow } from './live.js?v=live-34';
 
 const SITE = 'soldati', WORKER = './workers/meliair.worker.js?v=meli-1';
 const LS = { cfg: 'meli_cfg_' + SITE, csv: 'meli_csv_' + SITE, unlock: 'meli_unlock' };

@@ -132,7 +132,7 @@ function adj() {
   const a = lsGet(LS.adjust, {}) || {}, day = opDay(), same = a.day === day;
   if (same && a.csv && !excValid(a.csv)) { live.excRejected = a.csv.fileName; a.csv = null; lsSet(LS.adjust, a); }
   return { startHour: Number.isInteger(a.startHour) ? a.startHour : 9, huStart: Number.isInteger(a.huStart) ? a.huStart : 0, excludeAir: a.excludeAir !== false, fileMode: ['fuera', 'horario', 'todos'].includes(a.fileMode) ? a.fileMode : 'fuera',
-    huAllDays: a.huAllDays === true, fosSel: same && Array.isArray(a.fosSel) ? a.fosSel : null,
+    huAllDays: a.huAllDays === true, fosSel: same && Array.isArray(a.fosSel) ? a.fosSel : null, fosSeen: same && Array.isArray(a.fosSeen) ? a.fosSeen : null,
     manual: same ? Math.max(0, Number(a.manual) || 0) : 0, csv: same ? a.csv || null : null };
 }
 function saveAdj(patch) {
@@ -274,7 +274,11 @@ function realSpeed() { const r = realSpeedInfo(); return r ? r.speed : null; }
 // Días de reporte del FOS que se suman. Por defecto, todos los días siguientes con piezas (un viernes:
 // sábado + domingo + lunes, porque lo que sale el lunes figura en el reporte del lunes). Se pueden
 // marcar a mano para el día operativo, incluido el reporte con fecha del mismo día.
-function fosReps() { const r = live.fos?.reports || [], sel = adj().fosSel; return sel ? r.filter(x => sel.includes(x.day)) : r.filter(x => !x.own); }
+// Con días elegidos a mano, un día nuevo que aparece después (p. ej. el FOS reparte por feriados) se suma solo.
+function fosReps() {
+  const r = live.fos?.reports || [], a = adj(), sel = a.fosSel, seen = a.fosSeen;
+  return sel ? r.filter(x => sel.includes(x.day) || (!x.own && seen && !seen.includes(x.day))) : r.filter(x => !x.own);
+}
 function mainRep() { const r = (live.fos?.reports || []).filter(x => !x.own); return r.find(x => repTot(x) > 0) || r[0] || null; }
 const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const dayLbl = day => DOW[new Date(day + 'T12:00:00').getDay()] + ' ' + day.slice(8, 10) + '/' + day.slice(5, 7);
@@ -1354,7 +1358,7 @@ function paint() {
   if (fd && !fd.contains(document.activeElement)) {
     const reps = live.fos?.reports || [], on = new Set(fosReps().map(r => r.day));
     fd.innerHTML = reps.length ? '<b>Días del FOS:</b> ' + reps.map(r => '<label class="lv-check" title="' + (r.own ? 'Reporte con fecha del mismo día operativo: normalmente es el inhub del día anterior' : 'Reporte del FOS de ese día') + '"><input type="checkbox" data-fosday="' + r.day + '"' + (on.has(r.day) ? ' checked' : '') + '> ' + dayLbl(r.day) + ' · ' + N(repTot(r)) + (r.own ? ' (del día)' : '') + '</label>').join('') + (adj().fosSel ? ' <button type="button" class="smallbtn ghost" id="lvFosAuto">Automático</button>' : '') : '';
-    const fa = $('lvFosAuto'); if (fa) fa.onclick = () => { saveAdj({ fosSel: null }); paint(); };
+    const fa = $('lvFosAuto'); if (fa) fa.onclick = () => { saveAdj({ fosSel: null, fosSeen: null }); paint(); };
   }
   const pi = projInfo(), fi = $('lvFc'), fs = $('lvFcSrc');
   if (fi && document.activeElement !== fi) { fi.value = pi.manual ? pi.v : ''; fi.placeholder = pi.v ? nf.format(pi.v) : 'paquetes'; }
@@ -1474,7 +1478,7 @@ export function liveView() {
   $('lvFosDays').onchange = e => {
     if (!e.target.matches('input[data-fosday]')) return;
     const sel = [...rootEl().querySelectorAll('#lvFosDays input[data-fosday]:checked')].map(x => x.dataset.fosday);
-    saveAdj({ fosSel: sel }); live.expanded.clear(); paint();
+    saveAdj({ fosSel: sel, fosSeen: (live.fos?.reports || []).map(r => r.day) }); live.expanded.clear(); paint();
   };
   $('lvHuAll').onchange = e => { saveAdj({ huAllDays: e.target.checked }); paint(); };
   $('lvExcN').onchange = e => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); saveAdj({ manual: n }); paint(); };
