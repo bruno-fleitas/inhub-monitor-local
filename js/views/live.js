@@ -804,9 +804,10 @@ function huRowsFos() {
     const x = { etiquetado: et, abierto: Math.max(0, pr - ce), cerrado: ce, pendiente: Math.max(0, et - pr) };
     const target = /_A$/i.test(String(d.zone || '').trim()) ? air : (() => {
       const h = Number(new Date(d.cpt || g.cpt).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ }));
-      // los CPT de los días siguientes (p. ej. el lunes, sumado un viernes) van en filas aparte: «lun 00»
-      const key = ri + ':' + h, label = ri === 0 ? h : DOW[new Date(rep.day + 'T12:00:00').getDay()] + ' ' + String(h).padStart(2, '0');
-      if (!byCpt.has(key)) byCpt.set(key, { cpt: label, ord: ri * 100 + h, etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 });
+      // los CPT de los días siguientes (p. ej. el lunes, o los días después de un feriado) se suman en
+      // la misma fila de su CPT: el cuadro queda con los CPT de siempre (0, 1, 2…)
+      const key = h;
+      if (!byCpt.has(key)) byCpt.set(key, { cpt: h, ord: h, etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 });
       return byCpt.get(key);
     })();
     for (const k in x) target[k] += x[k];
@@ -1453,7 +1454,7 @@ export function liveView() {
     '<label>Inicio del inhub <select id="lvStart">' + Array.from({ length: 13 }, (_, h) => '<option value="' + h + '"' + (h === adj().startHour ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('') + '</select></label>' +
     '<label class="lv-check"><input id="lvAir" type="checkbox"' + (adj().excludeAir ? ' checked' : '') + '> Excluir MELI Air</label>' +
     '<span class="lv-fosdays" id="lvFosDays"></span>' +
-    '<label class="lv-check" title="Agrega los CPT del lunes (u otro día siguiente) como filas aparte en el Control HU"><input id="lvHuAll" type="checkbox"' + (adj().huAllDays ? ' checked' : '') + '> Control HU con los días siguientes</label>' +
+    '<label class="lv-check" title="Suma en cada CPT del Control HU las piezas de los días siguientes del FOS (lunes, días después de un feriado)"><input id="lvHuAll" type="checkbox"' + (adj().huAllDays ? ' checked' : '') + '> Control HU con los días siguientes</label>' +
     '<label>Excluir cantidad <input id="lvExcN" type="number" min="0" step="1" placeholder="piezas"></label>' +
     '<label>Archivo <select id="lvExcMode">' + [['fuera', 'Excluir fuera del horario + días anteriores (earlies)'], ['horario', 'Excluir solo fuera del horario (no los días anteriores)'], ['todos', 'Excluir todos los shipments']].map(([v, l]) => '<option value="' + v + '"' + (adj().fileMode === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     '<label class="lv-file">Excluir por archivo <input id="lvExcFile" type="file" accept=".csv,.txt,.xlsx,.xls"></label>' +

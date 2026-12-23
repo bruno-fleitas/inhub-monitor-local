@@ -65,7 +65,8 @@ VIERNES: DÍAS DEL FOS (VIERNES + SÁBADO + DOMINGO + LUNES)
   donde el FOS repartió los shipments. Si elegiste días a mano, un día nuevo que aparece se suma solo.
 - En "Ajuste del inhub" > "Días del FOS" ves cada día con sus piezas y podés marcar o desmarcar
   (también el reporte con fecha del mismo viernes). "Automático" vuelve a lo de siempre.
-- "Control HU con los días siguientes": agrega los CPT del lunes como filas aparte ("lun 00").
+- "Control HU con los días siguientes": suma en cada CPT (0, 1, 2…) las piezas de los días siguientes
+  del FOS; el cuadro queda con los CPT de siempre.
 
 DISPOSICIÓN DEL MONITOR EN VIVO
 - Izquierda: velocidades, SPR por hora, Mix de paquetes, Plan vs Real · Vehículos y Cortes horarios
