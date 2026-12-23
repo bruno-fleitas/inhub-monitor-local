@@ -9,7 +9,7 @@ import { $ } from '../core/dom.js';
 import { nf, pf, esc } from '../core/formatters.js';
 import { onceWorker } from '../core/workers.js';
 import { copyElementImage } from '../ui/snapshot.js';
-import { meliSnapshot, meliRefreshNow, meliHuRow } from './live.js?v=live-35';
+import { meliSnapshot, meliRefreshNow, meliHuRow } from './live.js?v=live-36';
 
 const SITE = 'soldati', WORKER = './workers/meliair.worker.js?v=meli-1';
 const LS = { cfg: 'meli_cfg_' + SITE, csv: 'meli_csv_' + SITE, unlock: 'meli_unlock' };
@@ -99,7 +99,7 @@ function compute() {
     let startPend = null;
     if (s.length && lt > lf) {
       const e0 = interp(s, lf, 1), e1 = interp(s, lt, 1), p0 = interp(s, lf, 2), p1 = interp(s, lt, 2);
-      if (e0 != null && e1 != null) { arr += Math.max(0, e1 - e0); bip += Math.max(0, p1 - p0); covered += lt - lf; src.push('vivo'); if (q == null) startPend = Math.max(0, e0 - p0); }
+      if (e0 != null && e1 != null) { arr += Math.max(0, e1 - e0); bip += Math.max(0, p1 - p0); covered += lt - lf; src.push('vivo'); if (q == null) { const pe = interp(s, lf, 4); startPend = pe != null && !Number.isNaN(pe) ? pe : Math.max(0, e0 - p0); } }
     }
     const span = Math.max(0, Math.min(H1, now) - H0), has = covered > 0, partial = has && covered < span - 3 * 60000, running = now >= H0 && now < H1;
     if (startPend != null) q = startPend;

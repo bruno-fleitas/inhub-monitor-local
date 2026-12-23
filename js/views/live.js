@@ -262,11 +262,22 @@ function realSpeedInfo() {
   const hrs = (last.t - base.t) / 3600000;
   if (hrs < 0.25) return null;
   const sel = fosReps().map(r => r.day), noAir = adj().excludeAir;
-  const v = x => x.d ? sum(sel, k => (x.d[k]?.[0] || 0) - (noAir ? (x.d[k]?.[1] || 0) : 0)) : x.b - (noAir ? (x.a || 0) : 0);
+  const val = (x, k) => (x.d[k]?.[0] || 0) - (noAir ? (x.d[k]?.[1] || 0) : 0);
   // shipments del archivo bipeados dentro de la ventana medida
   const times = adj().csv?.times || []; let ex = 0;
   if (times.length) { const lo = base.t / 60000, hi = last.t / 60000; for (const t of times) { if (t > hi) break; if (t > lo) ex++; } }
-  return { speed: Math.max(0, (v(last) - v(base) - ex) / hrs), frozen, excl: ex, until: last.t };
+  if (!last.d) return { speed: Math.max(0, (last.b - base.b - ex) / hrs), frozen, excl: ex, until: last.t };
+  // Cada día del FOS se mide desde la primera lectura en que apareció dentro de la ventana: un día
+  // que se suma recién (p. ej. los días después de un feriado) no cuenta todas sus piezas como
+  // bipeadas en la última hora (eso daba velocidades falsas como 90.000 pzs/h).
+  let speed = 0;
+  for (const k of sel) {
+    if (last.d[k] == null) continue;
+    const from = s.find(x => x.t >= base.t && x.d && x.d[k] != null); if (!from) continue;
+    const h = (last.t - from.t) / 3600000; if (h < 0.25) continue;
+    speed += (val(last, k) - val(from, k)) / h;
+  }
+  return { speed: Math.max(0, speed - ex / hrs), frozen, excl: ex, until: last.t };
 }
 function realSpeed() { const r = realSpeedInfo(); return r ? r.speed : null; }
 
@@ -565,18 +576,32 @@ function medidasModal(prefill) {
 const isMeliZone = z => /_[AB]$/i.test(String(z || '').trim());
 function meliFosNow() {
   const reps = fosReps(); if (!reps.length) return null;
-  let et = 0, pr = 0, ce = 0;
-  for (const r of reps) for (const g of r.data?.cpts || []) for (const d of g.details || []) {
-    if (!isMeliZone(d.zone)) continue;
-    et += Number(d.totalInhub) || 0; pr += Number(d.processed) || 0; ce += Number(d.totalClosed) || 0;
+  let et = 0, pr = 0, ce = 0; const byDay = {};
+  for (const r of reps) { const b = byDay[r.day] = [0, 0, 0];
+    for (const g of r.data?.cpts || []) for (const d of g.details || []) {
+      if (!isMeliZone(d.zone)) continue;
+      b[0] += Number(d.totalInhub) || 0; b[1] += Number(d.processed) || 0; b[2] += Number(d.totalClosed) || 0;
+    }
+    et += b[0]; pr += b[1]; ce += b[2];
   }
-  return { et, pr: Math.min(pr, et), ce };
+  return { et, pr: Math.min(pr, et), ce, byDay };
 }
 function meliRecordFos() {
   const n = meliFosNow(); if (!n) return;
   const day = opDay(); let m = lsGet(LS.meliFos, null);
-  if (!m || m.day !== day || !Array.isArray(m.s)) m = { day, s: [] };
-  m.s.push([Date.now(), n.et, n.pr, n.ce]);
+  if (!m || m.day !== day || !Array.isArray(m.s)) m = { day, s: [], off: [0, 0, 0], days: null };
+  // Si se suma o se quita un día del FOS (feriados, días elegidos), su total no es bipeo de este
+  // momento: se corre la base para que el hora a hora no pegue un salto falso.
+  m.off ||= [0, 0, 0];
+  const now = Object.keys(n.byDay);
+  if (m.days && m.s.length) {
+    const added = now.filter(k => !m.days.includes(k)), gone = m.days.filter(k => !now.includes(k));
+    for (const k of added) for (let i = 0; i < 3; i++) m.off[i] += n.byDay[k][i];
+    for (const k of gone) for (let i = 0; i < 3; i++) m.off[i] -= (m.last?.[k]?.[i] || 0);
+  }
+  m.days = now; m.last = n.byDay;
+  const et = n.et - m.off[0], pr = Math.min(et, n.pr - m.off[1]);
+  m.s.push([Date.now(), et, pr, n.ce - m.off[2], Math.max(0, n.et - n.pr)]); // [5] = pendiente real del FOS
   if (m.s.length > 2200) m.s = m.s.slice(-2200);
   lsSet(LS.meliFos, m);
   window.dispatchEvent(new CustomEvent('live:meli-update'));
