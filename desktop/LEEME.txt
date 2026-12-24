@@ -204,4 +204,7 @@ CORRECCIONES 1.6.3
 - Velocidad real (1.6.6): cada día del FOS se mide desde que apareció. Un día que se suma de golpe
   (feriados, días elegidos) ya no cuenta todas sus piezas como bipeadas en la última hora. Lo mismo en
   el hora a hora de Meli Air.
+- Meli Air hora a hora (1.6.7): con lecturas en vivo cada hora se corta a las xx:59 y no a las xx:00
+  (17:00 = de 16:59 a 17:59). En la hora en punto cierran CPT y el FOS puede bajar el acumulado, lo que
+  daba horas negativas (post mortem del 23/12).
 

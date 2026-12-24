@@ -95,7 +95,10 @@ function compute() {
     const obj = inMeli ? c.obj : null, future = H0 > now;
     let arr = 0, bip = 0, old = 0, covered = 0, src = [];
     if (csv && H0 < cover) { const e = Math.min(H1, cover); arr += sumMin(csv.arr, w0, H0, e); bip += sumMin(csv.proc, w0, H0, e); old += sumMin(csv.procOld, w0, H0, e); covered += e - H0; src.push('TMS'); }
-    const lf = Math.max(H0, cover || -Infinity, sFirst ?? Infinity), lt = Math.min(H1, sLast ?? -Infinity, now);
+    // Cortes de cada hora a las xx:59 (no a las xx:00): justo en la hora en punto cierran CPT y el
+    // FOS puede bajar el acumulado, lo que daba horas con bipeo negativo (post mortem del 23/12).
+    const C0 = H0 - 60000, C1 = H1 - 60000;
+    const lf = Math.max(C0, cover || -Infinity, sFirst ?? Infinity), lt = Math.min(C1, sLast ?? -Infinity, now);
     let startPend = null;
     if (s.length && lt > lf) {
       const e0 = interp(s, lf, 1), e1 = interp(s, lt, 1), p0 = interp(s, lf, 2), p1 = interp(s, lt, 2);
@@ -188,7 +191,7 @@ function hourTable(d) {
   const sum = k => tot.reduce((a, r) => a + (r[k] || 0), 0), oT = rows.reduce((a, r) => a + (r.has && r.obj != null ? r.objNowH : 0), 0), bT = rows.reduce((a, r) => a + (r.has && r.obj != null ? r.bip : 0), 0);
   const foot = '<tr class="ma-tot"><td>Total</td><td>' + N(sum('arr')) + '</td><td>—</td><td>' + N(sum('bip')) + '</td><td>' + P(d.base ? 100 * d.cumBip / d.base : null) + '</td><td>' + N(d.lastQ) + '</td><td>—</td><td>—</td><td>—</td><td>' + N(oT) + '</td><td class="' + (bT - oT >= 0 ? 'ma-pos' : 'ma-neg') + '">' + (bT - oT > 0 ? '+' : '') + N(bT - oT) + '</td><td>' + N(d.users.filter(u => u.n).length) + '</td><td>—</td><td>' + N(d.idleTot) + '</td><td class="ma-src"></td></tr>';
   return '<div class="ma-card" id="maHourCard"><div class="ma-card-h"><h3>Meli Air · hora a hora · ' + d.snap.day.split('-').reverse().join('/') + '</h3><span class="ma-sub">Objetivo ' + N(d.c.obj) + '/h de ' + HH(d.c.from) + ' a ' + HH(d.c.to) + (d.backlog != null ? ' · arrastre ' + N(d.backlog) : '') + '</span></div>' +
-    '<div class="ma-scroll"><table class="ma-table"><thead><tr><th>Hora</th><th>Arribó</th><th>Acumulado a bipear</th><th>Bipeado en HU</th><th>% bipeado</th><th>Quedó sin HU</th><th>% sin HU</th><th>% arribado acumulado</th><th>% bipeado acumulado</th><th>Objetivo por hora</th><th>Diferencia con objetivo</th><th>Usuarios</th><th>Pzs por usuario</th><th>Min. ociosos</th><th class="ma-src">Fuente</th></tr></thead><tbody>' + body + foot + '</tbody></table></div></div>' +
+    '<div class="ma-scroll"><table class="ma-table"><thead><tr><th title="Cada hora va de xx:59 a xx:59 (ej. 17:00 = de 16:59 a 17:59)">Hora</th><th>Arribó</th><th>Acumulado a bipear</th><th>Bipeado en HU</th><th>% bipeado</th><th>Quedó sin HU</th><th>% sin HU</th><th>% arribado acumulado</th><th>% bipeado acumulado</th><th>Objetivo por hora</th><th>Diferencia con objetivo</th><th>Usuarios</th><th>Pzs por usuario</th><th>Min. ociosos</th><th class="ma-src">Fuente</th></tr></thead><tbody>' + body + foot + '</tbody></table></div></div>' +
     '<div class="lv-oc-actions"><button class="smallbtn primary" id="maCopyHour">📋 Copiar imagen</button><span id="maCopyHourMsg" class="muted"></span></div>';
 }
 function userTable(d) {

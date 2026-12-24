@@ -25,7 +25,7 @@ import { huGoalView } from './views/huGoal.js';
 import { masterUI } from './views/config.js';
 import { liveView, initLive } from './views/live.js?v=live-36';
 import { liveView as liveViewE, initLive as initLiveE } from './views/live.js?v=live-36&site=echeverria';
-import { initMeliAir } from './views/meliAir.js?v=meli-4';
+import { initMeliAir } from './views/meliAir.js?v=meli-5';
 import { initGoogleSheets, volumes as gsVolumes } from './core/gsheets.js';
 import { initSnapshots } from './ui/snapshot.js';
 import { monitorEvento } from './views/monitor.js?v=20261209-event-bigger-sb-1';
