@@ -592,5 +592,11 @@
     "ola": "verde",
     "cpt": 10,
     "indicador": "standard"
+  },
+  {
+    "subca": "SNQ3_A",
+    "ola": "rosa",
+    "cpt": 0,
+    "indicador": "prioritario"
   }
 ]
