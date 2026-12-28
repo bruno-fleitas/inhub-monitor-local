@@ -1440,7 +1440,10 @@ function paintComparacion() {
 }
 
 // Mientras se escribe en un campo de la zona de datos no se repinta (se perdería lo tipeado).
-const editing = host => { const ae = document.activeElement; return !!ae && host.contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName); };
+// Solo se espera para redibujar mientras se escribe (texto, número, hora). Una casilla o una lista se
+// aplican al instante: antes, al tildar «Control HU con los días siguientes» la casilla quedaba con el
+// foco y el cuadro no se actualizaba hasta hacer clic en otro lado.
+const editing = host => { const ae = document.activeElement; return !!ae && host.contains(ae) && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit)$/i.test(ae.type))); };
 function deferPaint(host) {
   if (live.pendingPaint) return;
   live.pendingPaint = true;
@@ -1471,7 +1474,7 @@ function paint() {
   if (fs) fs.textContent = pi.v ? (pi.manual ? 'escrito a mano (borralo para volver al automático)' : 'automático: ' + pi.src) : 'sin proyectado: conectá Google o escribilo';
   const host = $('lvData'); if (!host) return;
   // al elegir una opción de una lista se suelta el foco, así el cuadro se actualiza enseguida
-  if (!host.dataset.selBlur) { host.dataset.selBlur = '1'; host.addEventListener('change', e => { if (e.target.tagName === 'SELECT') e.target.blur(); }, true); }
+  if (!host.dataset.selBlur) { host.dataset.selBlur = '1'; host.addEventListener('change', e => { if (e.target.tagName === 'SELECT' || /^(checkbox|radio)$/i.test(e.target.type || '')) e.target.blur(); }, true); }
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
@@ -1618,5 +1621,5 @@ export function initLive() {
   refresh();
   schedule();
 }
-try { (window.__lvDbg ||= {})[SITE] = { refresh, paint, refreshTms, live }; } catch { /* solo para pruebas */ }
+try { (window.__lvDbg ||= {})[SITE] = { refresh, paint, refreshTms, live, huRowsFos, fosReps, mainRep }; } catch { /* solo para pruebas */ }
 try { (window.__lvCanvas ||= {})[SITE] = { audPie: audPieCanvas, hu: huCanvas }; if (SITE === 'soldati') Object.assign(window.__lvCanvas, { audPie: audPieCanvas, hu: huCanvas }); } catch { /* solo para pruebas */ }
