@@ -3,7 +3,7 @@ import { state } from './state.js';
 export const masters = { soldati: [], echeverria: [] };
 
 export async function initMasters() {
-  const masterVersion = '2026-11-17-v3';
+  const masterVersion = '2026-12-28-v4';
   const [s, e] = await Promise.all([
     fetch('./js/config/masterS.json?v=' + masterVersion, { cache: 'no-store' }).then(r => r.json()),
     fetch('./js/config/masterE.json?v=' + masterVersion, { cache: 'no-store' }).then(r => r.json())
