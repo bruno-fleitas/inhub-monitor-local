@@ -291,6 +291,11 @@ function adjInfoText() {
       if (c.huStart == null) parts.push('⚠ archivo cargado con una versión anterior: volvé a cargarlo para que el Control HU cuente desde el inicio del armado de HU');
     }
   }
+  // piezas del resumen del FOS que no están en ninguna zona/CPT del detalle: cuentan en el bipeado
+  // (que sale del total del resumen) pero no en ningún CPT del proceso
+  { const reps = fosReps(); let det = 0; for (const r of reps) for (const g of r.data?.cpts || []) for (const d of g.details || []) det += Number(d.totalInhub) || 0;
+    const gap = sum(reps, repTot) - det;
+    if (reps.length && Math.abs(gap) >= 1) parts.push('<b class="lv-warn-txt">' + N(gap) + ' piezas del total del FOS no tienen zona/CPT en el detalle</b>: cuentan en el bipeado pero no en ningún CPT del proceso'); }
   const fe = feData();
   if (!a.feOff) parts.push(fe ? '<b>Earlies del FOS (automático): ' + N(feExcl()) + '</b> = ' + N(fe.n) + ' sin HU + ' + N(fe.hN) + ' en ' + N(fe.hCount) + ' HUs de días anteriores' + (Object.keys(fe.byDay).length ? ' (' + Object.entries(fe.byDay).sort().map(([d, n]) => d + ': ' + N(n)).join(' · ') + ')' : '') + ' · paquetes y HUs con último movimiento antes de las ' + hh(huStartHour()) + ' del ' + opDayLabel() + (c && c.antCount != null && c.antCount ? ' · los ' + N(c.antCount) + ' de días anteriores del archivo no se restan (los toma el FOS)' : c && c.antCount == null && c.anteriores ? ' · ⚠ volvé a cargar el archivo para no restar dos veces los de días anteriores' : '') + (fe.dup ? ' · ' + N(fe.dup) + ' ya estaban en el archivo' : '') + ' · leído ' + new Date(fe.at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + (fe.errors ? ' · ⚠ ' + fe.errors + ' zonas sin respuesta' : '') : live.feBusy ? 'Earlies pendientes del FOS: leyendo…' : live.feError ? '⚠ Earlies pendientes del FOS: ' + esc(live.feError) : 'Earlies pendientes del FOS: se leen con la próxima actualización');
   const s = fosSummary(), air = a.excludeAir && s ? s.meliAir : 0;
