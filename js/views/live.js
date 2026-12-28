@@ -169,6 +169,24 @@ function feData() {
   const v = { n, air, byZone, byDay, dup, at: f.at, errors: f.errors };
   feMemo = { f, c: a.csv, air: a.excludeAir, v }; return v;
 }
+// Export para validar: un renglón por shipment excluido, con de dónde sale y por qué.
+function exportEarlies() {
+  const fmt = t => t ? new Date(t).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '') : '';
+  const WHY = { anterior: 'Early (día anterior)', antes: 'Antes de la hora de inicio', post00: 'Después de las 00:00', todos: 'Archivo completo' };
+  const a = adj(), ex = new Set(a.csv?.exIds || []), rows = [];
+  const fe = live.fe && live.fe.day === opDay() && !a.feOff ? live.fe : null;
+  if (fe) for (const [id, v] of fe.ids) rows.push([id, 'FOS (sin HU)', 'Early (día anterior)', v.zone, v.cpt ? fmt(Date.parse(v.cpt)) : '', v.day || '', fmt(v.t), '', 'Pendiente de HU', ex.has(id) ? 'Ya contado en el archivo' : 'Sí', isAirZone(v.zone) ? 'Sí' : 'No']);
+  const feIds = fe ? fe.ids : new Map();
+  if (live.excRows && a.csv) for (const [id, zone, st, why, tmin] of live.excRows) rows.push([id, 'TMS (' + (a.csv.fileName || 'archivo') + ')', WHY[why] || why, zone, '', '', '', fmt(tmin != null ? tmin * 60000 : null), st, feIds.has(id) ? 'Sí (también en FOS)' : 'Sí', isAirZone(zone) ? 'Sí' : 'No']);
+  else if (a.csv?.exIds) for (const id of a.csv.exIds) rows.push([id, 'TMS (' + (a.csv.fileName || 'archivo') + ')', 'Excluido por archivo (volvé a cargarlo para ver el detalle)', '', '', '', '', '', '', feIds.has(id) ? 'Sí (también en FOS)' : 'Sí', '']);
+  if (!rows.length) { alert('No hay shipments excluidos para exportar en este día operativo.'); return; }
+  const head = ['Shipment ID', 'Origen', 'Motivo', 'Zona', 'CPT', 'Día reporte FOS', 'Último movimiento (FOS)', 'Ingreso inhub (TMS)', 'Estado', 'Se resta', 'MELI Air'];
+  const q = v => { const x = String(v ?? ''); return /[;"\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+  const csv = '\uFEFF' + [head, ...rows].map(r => r.map(q).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const l = document.createElement('a'); l.href = url; l.download = 'earlies_' + SITE + '_' + opDay() + '.csv';
+  document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
 function feExcl() { const f = feData(); return f ? Math.max(0, f.n - (adj().excludeAir ? f.air : 0)) : 0; }
 async function refreshEarlies(force) {
   if (!api()?.fosEarlies || adj().feOff || live.feBusy || !live.fos) return;
@@ -184,7 +202,7 @@ async function refreshEarlies(force) {
   live.feBusy = false;
   if (r.ok) {
     const ids = new Map();
-    for (const x of r.data.results || []) for (const [id, t] of x.found || []) if (!ids.has(id)) ids.set(id, { zone: x.zone, t: Date.parse(t) || null });
+    for (const x of r.data.results || []) for (const [id, t] of x.found || []) if (!ids.has(id)) ids.set(id, { zone: x.zone, t: Date.parse(t) || null, cpt: x.cpt, day: x.day });
     live.fe = { day, at: r.data.at, ids, items: items.length, errors: (r.data.results || []).filter(x => x.error).length }; live.feError = '';
   } else live.feError = r.error;
   paint();
@@ -213,8 +231,8 @@ async function procesarExclusion(file) {
     const r = await onceWorker(EXC_URL, { type: 'PROCESS_EXCLUSION', file, day: opDay(), startHour: st, huStartHour: hs, mode: adj().fileMode }, p => { if (info) info.textContent = 'Leyendo ' + file.name + '… ' + Math.round(p * 100) + '%'; });
     if (!excValid(r)) { live.excRejected = file.name; if (info) info.textContent = '⚠ ' + excRejectMsg(file.name); paint(); return; }
     live.excRejected = '';
-    excFile = file;
-    saveAdj({ csv: { count: r.count, mode: r.mode, fileName: r.fileName, startHour: st, day: r.day, unicos: r.unicos, antes: r.antes, post00: r.post00, times: r.times, dentro: r.dentro, anteriores: r.anteriores, sinFecha: r.sinFecha, byZone: r.byZone, sinZona: r.sinZona, huStart: r.huStart, huKeep: r.huKeep, at: Date.now() } });
+    excFile = file; live.excRows = r.exRows || null;
+    saveAdj({ csv: { exIds: r.exIds || null, count: r.count, mode: r.mode, fileName: r.fileName, startHour: st, day: r.day, unicos: r.unicos, antes: r.antes, post00: r.post00, times: r.times, dentro: r.dentro, anteriores: r.anteriores, sinFecha: r.sinFecha, byZone: r.byZone, sinZona: r.sinZona, huStart: r.huStart, huKeep: r.huKeep, at: Date.now() } });
   } catch (e) { if (info) info.textContent = '⚠ ' + e.message; return; }
   paint();
 }
@@ -1528,6 +1546,7 @@ export function liveView() {
     '<label class="lv-file">Excluir por archivo <input id="lvExcFile" type="file" accept=".csv,.txt,.xlsx,.xls"></label>' +
     '<button class="smallbtn primary" id="lvExcTms" title="Usa el CSV de TMS de ' + NAME + ' cargado en Resumen ejecutivo">Usar el TMS de Resumen</button>' +
     '<button class="smallbtn ghost" id="lvExcClear">Quitar exclusiones del día</button>' +
+    '<button class="smallbtn ghost" id="lvExcExport" title="Baja un CSV con cada shipment excluido (earlies del FOS y del archivo) para validar">⬇ Exportar earlies (CSV)</button>' +
     '</div><p id="lvAdjInfo" class="lv-note"></p>' +
     '<p class="muted lv-note">Archivo (CSV o Excel del TMS, o lista de shipments). «Fuera del horario»: excluye los ingresados antes de la hora de inicio o después de las 00:00 del día operativo. «Todos»: excluye todos los shipments del archivo (por ejemplo, un archivo que ya tiene solo los post 00 hs). Se restan del bipeado y, por zona y estado, del Control HU. EasyDocking se cuenta desde la hora de inicio y solo con la fecha del día operativo. Lo cargado vale para el día operativo.</p></article>' +
     '<div id="lvData"></div>';
@@ -1553,6 +1572,7 @@ export function liveView() {
   $('lvHuAll').onchange = e => { saveAdj({ huAllDays: e.target.checked }); paint(); };
   $('lvExcN').onchange = e => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); saveAdj({ manual: n }); paint(); };
   $('lvExcFile').onchange = e => { const f = e.target.files?.[0]; if (f) procesarExclusion(f); e.target.value = ''; };
+  $('lvExcExport').onclick = exportEarlies;
   $('lvExcClear').onclick = () => { if (!confirm('¿Quitar la cantidad manual y el archivo de exclusión de este día operativo?')) return; excFile = null; live.autoTms = tmsKey(); saveAdj({ manual: 0, csv: null }); paint(); };
   $('lvExcTms').onclick = () => usarTmsResumen(true);
   paint();

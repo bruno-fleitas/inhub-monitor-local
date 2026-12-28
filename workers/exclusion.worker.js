@@ -82,12 +82,12 @@ async function process(file, day, startHour, modeReq, huStart) {
     const p = ii >= 0 ? parts(f[ii]) : null;
     const info = { zone: zi >= 0 ? String(f[zi] ?? '').trim() : '', status: ti >= 0 ? statusOf(f[ti]) : '',
       tmin: p && p.h != null ? Math.round(new Date(p.y, p.m - 1, p.d, p.h, p.mi || 0).getTime() / 60000) : null };
-    if (mode === 'todos') { byId.set(id, info); return; }
+    if (mode === 'todos') { info.why = 'todos'; byId.set(id, info); return; }
     if (!p || p.h == null) { sinFecha++; return; }
     const pd = dayNum(p.y, p.m, p.d);
-    if (pd === op && p.h < startHour) { antes++; if (p.h >= huStart) { info.huKeep = true; huKeepN++; } byId.set(id, info); }
-    else if (pd > op) { post00++; byId.set(id, info); }
-    else if (pd < op) { anteriores++; if (mode === 'fuera') byId.set(id, info); }
+    if (pd === op && p.h < startHour) { antes++; info.why = 'antes'; if (p.h >= huStart) { info.huKeep = true; huKeepN++; } byId.set(id, info); }
+    else if (pd > op) { post00++; info.why = 'post00'; byId.set(id, info); }
+    else if (pd < op) { anteriores++; info.why = 'anterior'; if (mode === 'fuera') byId.set(id, info); }
     else dentro++;
   };
   const isExcel = /\.(xlsx|xlsm|xls)$/i.test(file.name || '') || new Uint8Array(await file.slice(0, 2).arrayBuffer()).join(',') === '80,75';
@@ -117,7 +117,9 @@ async function process(file, day, startHour, modeReq, huStart) {
   }
   times.sort((a, b) => a - b);
   const exIds = byId.size <= 80000 ? [...byId.keys()] : null; // para no restar dos veces con los earlies del FOS
-  return { mode, count: byId.size, times, exIds, rows, unicos: all.size, sinFecha, antes, post00, dentro, anteriores, byZone, sinZona, day, startHour, huStart, huKeep: huKeepN, fileName: file.name };
+  // detalle para exportar (queda solo en memoria): id, zona, estado, motivo, minuto de ingreso
+  const exRows = byId.size <= 80000 ? [...byId].map(([id, x]) => [id, x.zone, x.status, x.why || '', x.tmin]) : null;
+  return { mode, count: byId.size, times, exIds, exRows, rows, unicos: all.size, sinFecha, antes, post00, dentro, anteriores, byZone, sinZona, day, startHour, huStart, huKeep: huKeepN, fileName: file.name };
 }
 
 self.onmessage = async e => {
