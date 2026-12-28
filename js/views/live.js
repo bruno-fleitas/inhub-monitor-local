@@ -902,7 +902,8 @@ async function copySpeedText() {
 function huRowsFos() {
   const main = mainRep(); if (!main) return null;
   const byCpt = new Map(), air = { etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 };
-  const reps = adj().huAllDays ? [main, ...fosReps().filter(r => r !== main)] : [main];
+  // El proceso usa siempre los mismos días tildados en «Días del FOS» que el bipeado (así dan igual)
+  const sel = fosReps(), reps = sel.includes(main) ? [main, ...sel.filter(r => r !== main)] : (sel.length ? sel : [main]);
   reps.forEach((rep, ri) => { for (const g of rep.data?.cpts || []) for (const d of g.details || []) {
     const ex = zoneExcl(d.zone) || { inhub: 0, processed: 0, closed: 0 };
     const et = Math.max(0, (Number(d.totalInhub) || 0) - ex.inhub), pr = Math.min(et, Math.max(0, (Number(d.processed) || 0) - ex.processed)), ce = Math.min(pr, Math.max(0, (Number(d.totalClosed) || 0) - ex.closed));
@@ -1563,7 +1564,7 @@ export function liveView() {
     '<label class="lv-check"><input id="lvAir" type="checkbox"' + (adj().excludeAir ? ' checked' : '') + '> Excluir MELI Air</label>' +
     '<label class="lv-check" title="Resta solos los earlies del FOS: paquetes sin HU y HUs con último movimiento de días anteriores (cada 5 minutos)"><input id="lvFe" type="checkbox"' + (adj().feOff ? '' : ' checked') + '> Excluir earlies (FOS)</label>' +
     '<span class="lv-fosdays" id="lvFosDays"></span>' +
-    '<label class="lv-check" title="Suma en cada CPT del Control HU las piezas de los días siguientes del FOS (lunes, días después de un feriado)"><input id="lvHuAll" type="checkbox"' + (adj().huAllDays ? ' checked' : '') + '> Control HU con los días siguientes</label>' +
+
     '<label>Excluir cantidad <input id="lvExcN" type="number" min="0" step="1" placeholder="piezas"></label>' +
     '<label>Archivo <select id="lvExcMode">' + [['fuera', 'Excluir fuera del horario + días anteriores (earlies)'], ['horario', 'Excluir solo fuera del horario (no los días anteriores)'], ['todos', 'Excluir todos los shipments']].map(([v, l]) => '<option value="' + v + '"' + (adj().fileMode === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     '<label class="lv-file">Excluir por archivo <input id="lvExcFile" type="file" accept=".csv,.txt,.xlsx,.xls"></label>' +
@@ -1592,7 +1593,6 @@ export function liveView() {
     const sel = [...rootEl().querySelectorAll('#lvFosDays input[data-fosday]:checked')].map(x => x.dataset.fosday);
     saveAdj({ fosSel: sel, fosSeen: (live.fos?.reports || []).map(r => r.day) }); live.expanded.clear(); paint();
   };
-  $('lvHuAll').onchange = e => { saveAdj({ huAllDays: e.target.checked }); paint(); };
   $('lvExcN').onchange = e => { const n = Math.max(0, Math.round(Number(e.target.value) || 0)); saveAdj({ manual: n }); paint(); };
   $('lvExcFile').onchange = e => { const f = e.target.files?.[0]; if (f) procesarExclusion(f); e.target.value = ''; };
   $('lvExcExport').onclick = exportEarlies;
