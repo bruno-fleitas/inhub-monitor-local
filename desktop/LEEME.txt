@@ -208,3 +208,12 @@ CORRECCIONES 1.6.3
   (17:00 = de 16:59 a 17:59). En la hora en punto cierran CPT y el FOS puede bajar el acumulado, lo que
   daba horas negativas (post mortem del 23/12).
 
+EARLIES PENDIENTES DEL FOS (AUTOMÁTICO, 1.7.0)
+- Casilla «Excluir earlies pendientes (FOS)» en el ajuste del inhub (viene marcada).
+- Cada 5 minutos el monitor pide al FOS la lista «Paquetes listos para assembly» (sin HU) de cada zona y
+  CPT con pendientes. Los paquetes con último movimiento anterior a la hora de inicio del día operativo
+  son earlies de días anteriores: se restan del bipeado y, por zona, del Control HU.
+- El ajuste muestra cuántos y de qué días (p. ej. 23/12: 85 · 26/12: 12).
+- Los earlies que ya tienen HU o están despachados no figuran en esa lista: para esos sigue el TMS
+  (que cubra desde el día más viejo). Si un shipment está en los dos, se resta una sola vez.
+

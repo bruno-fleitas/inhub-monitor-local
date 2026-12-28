@@ -188,6 +188,36 @@ async function fetchFosReports(site, opDay) {
   return { facility, fetchedAt: Date.now(), reports };
 }
 
+// Earlies pendientes: la lista «Paquetes listos para assembly» del FOS (sin HU) de cada zona y CPT,
+// ordenada del último movimiento más viejo al más nuevo. Se recorre solo hasta llegar a paquetes con
+// movimiento del día operativo; lo anterior al corte son earlies de días anteriores.
+async function fosEarlies(site, items, cutoff) {
+  const facility = SITES[siteOf(site)].facility, cut = Date.parse(cutoff);
+  if (!Array.isArray(items) || !Number.isFinite(cut)) throw new Error('Pedido de earlies inválido.');
+  const one = async it => {
+    const found = [], seen = new Set(); let after = null, afterDate = null, page = 1, total = 0;
+    for (let guard = 0; guard < 60; guard++) {
+      const q = new URLSearchParams({ logisticCenterId: facility, day: String(it.day), zone: String(it.zone), cpt: String(it.cpt), logisticType: 'hub', flow: 'sales', sort: 'asc', sortBy: 'lastEventDate', size: '50' });
+      if (after) { q.set('searchAfter', after); q.set('searchAfterDate', afterDate); q.set('page', String(page)); }
+      const r = await fosGet(FOS_ORIGIN + '/api/monitor/packages/readyForAssembly?' + q);
+      const res = Array.isArray(r?.results) ? r.results : []; total = Number(r?.size) || total;
+      let stop = !res.length, fresh = 0;
+      for (const x of res) {
+        const id = String(x?.shipmentId || ''); if (!id || seen.has(id)) continue;
+        seen.add(id); fresh++;
+        const t = Date.parse(x.lastEventDate || '');
+        if (t && t < cut) found.push([id, String(x.lastEventDate)]); else stop = true;
+      }
+      if (stop || !fresh || (total && seen.size >= total)) break;
+      const last = res[res.length - 1]; after = String(last.shipmentId); afterDate = String(last.lastEventDate); page++;
+    }
+    return { zone: it.zone, cpt: it.cpt, day: it.day, found };
+  };
+  const out = []; let i = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => { while (i < items.length) { const it = items[i++]; try { out.push(await one(it)); } catch (e) { if (e.message === 'SIN_SESION_FOS') throw e; out.push({ ...it, found: [], error: e.message }); } } }));
+  return { at: Date.now(), cutoff, results: out };
+}
+
 function openFosLogin() {
   if (fosLogin && !fosLogin.isDestroyed()) { fosLogin.focus(); return; }
   fosLogin = new BrowserWindow({ width: 1100, height: 820, title: 'Iniciar sesión en FOS', webPreferences: { partition: FOS_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true } });
@@ -457,6 +487,7 @@ const wrap = fn => async (_e, ...args) => {
 ipcMain.handle('live:connect-fos', () => { openFosLogin(); return { ok: true }; });
 ipcMain.handle('live:connect-ed', (_e, site) => { openEdLogin(site); return { ok: true }; });
 ipcMain.handle('live:fetch-fos', wrap((site, opDay) => fetchFosReports(site, opDay)));
+ipcMain.handle('live:fos-earlies', wrap((site, items, cutoff) => fosEarlies(site, items, cutoff)));
 ipcMain.handle('live:fetch-ed', wrap(async (opDay, site) => {
   try { return await fetchEasyDocking(opDay, site); }
   catch (e) {

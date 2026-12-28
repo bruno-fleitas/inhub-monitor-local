@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('liveApi', {
   connectFos: () => ipcRenderer.invoke('live:connect-fos'),
   connectEasyDocking: site => ipcRenderer.invoke('live:connect-ed', site),
   fetchFos: (site, opDay) => ipcRenderer.invoke('live:fetch-fos', site, opDay),
+  fosEarlies: (site, items, cutoff) => ipcRenderer.invoke('live:fos-earlies', site, items, cutoff),
   fetchEasyDocking: (opDay, site) => ipcRenderer.invoke('live:fetch-ed', opDay, site),
   fosGet: url => ipcRenderer.invoke('live:fos-get', url),
   connectGoogle: () => ipcRenderer.invoke('live:connect-google'),

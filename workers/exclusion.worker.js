@@ -116,7 +116,8 @@ async function process(file, day, startHour, modeReq, huStart) {
     if (ETIQ.has(status)) { z.et++; if (ABIERTO.has(status)) z.ab++; if (CERRADO.has(status)) z.ce++; }
   }
   times.sort((a, b) => a - b);
-  return { mode, count: byId.size, times, rows, unicos: all.size, sinFecha, antes, post00, dentro, anteriores, byZone, sinZona, day, startHour, huStart, huKeep: huKeepN, fileName: file.name };
+  const exIds = byId.size <= 80000 ? [...byId.keys()] : null; // para no restar dos veces con los earlies del FOS
+  return { mode, count: byId.size, times, exIds, rows, unicos: all.size, sinFecha, antes, post00, dentro, anteriores, byZone, sinZona, day, startHour, huStart, huKeep: huKeepN, fileName: file.name };
 }
 
 self.onmessage = async e => {
