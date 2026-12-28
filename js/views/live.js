@@ -159,9 +159,12 @@ const excluded = () => adj().manual + csvExcl() + feExcl();
 // del bipeado y del Control HU. Los que ya están en el archivo de exclusión no se cuentan dos veces.
 // Los earlies que ya tienen HU o están despachados no figuran ahí: para esos sigue el TMS.
 const FE_EVERY = 5 * 60000;
+// Corte = día operativo a la hora de «Armado de HU desde» (00:00 por defecto): early = de días anteriores.
+// Lo que entró entre las 00:00 y el inicio del inhub del mismo día no es early (eso lo maneja el archivo).
+function feCut() { const [y, m, d] = opDay().split('-').map(Number); return new Date(y, m - 1, d, huStartHour(), 0, 0).getTime(); }
 let feMemo = null;
 function feData() {
-  const f = live.fe, a = adj(); if (!f || f.day !== opDay() || a.feOff) return null;
+  const f = live.fe, a = adj(); if (!f || f.day !== opDay() || a.feOff || f.cut !== feCut()) return null;
   if (feMemo && feMemo.f === f && feMemo.c === a.csv && feMemo.air === a.excludeAir) return feMemo.v;
   const ex = new Set(feOwnsAnt() ? [] : a.csv?.exIds || []), byZone = {}, byDay = {}; let n = 0, air = 0, dup = 0;
   for (const [id, v] of f.ids) {
@@ -203,7 +206,7 @@ function exportEarlies() {
 function feExcl() { const f = feData(); return f ? Math.max(0, f.n + f.hN - (adj().excludeAir ? f.air + f.hAir : 0)) : 0; }
 async function refreshEarlies(force) {
   if (!api()?.fosEarlies || adj().feOff || live.feBusy || !live.fos) return;
-  if (!force && live.fe && live.fe.day === opDay() && Date.now() - live.fe.at < FE_EVERY) return;
+  if (!force && live.fe && live.fe.day === opDay() && live.fe.cut === feCut() && Date.now() - live.fe.at < FE_EVERY) return;
   const items = [], day = opDay();
   for (const r of fosReps()) for (const g of r.data?.cpts || []) for (const d of g.details || []) {
     const pend = (Number(d.totalInhub) || 0) - (Number(d.processed) || 0), proc = Number(d.processed) || 0, cpt = d.cpt || g.cpt;
@@ -211,14 +214,14 @@ async function refreshEarlies(force) {
     items.push({ day: r.day, zone: d.zone, cpt: new Date(t).toISOString().replace('.000Z', 'Z'), pend: pend > 0, hu: proc > 0 });
   }
   live.feBusy = true;
-  const r = await api().fosEarlies(SITE, items, new Date(opWindow().from).toISOString());
+  const cut = feCut(), r = await api().fosEarlies(SITE, items, new Date(cut).toISOString());
   live.feBusy = false;
   if (r.ok) {
     const ids = new Map();
     for (const x of r.data.results || []) for (const [id, t] of x.found || []) if (!ids.has(id)) ids.set(id, { zone: x.zone, t: Date.parse(t) || null, cpt: x.cpt, day: x.day });
     const seenHu = new Set(), hus = [];
     for (const x of r.data.results || []) for (const [hu, n, st, t] of x.hus || []) { if (!hu || seenHu.has(hu)) continue; seenHu.add(hu); hus.push({ hu, n, st, open: /open/i.test(st), t: Date.parse(t) || null, zone: x.zone, cpt: x.cpt, day: x.day }); }
-    live.fe = { day, at: r.data.at, ids, hus, items: items.length, errors: (r.data.results || []).filter(x => x.error).length }; live.feError = '';
+    live.fe = { day, cut, at: r.data.at, ids, hus, items: items.length, errors: (r.data.results || []).filter(x => x.error).length }; live.feError = '';
   } else live.feError = r.error;
   paint();
 }
@@ -289,7 +292,7 @@ function adjInfoText() {
     }
   }
   const fe = feData();
-  if (!a.feOff) parts.push(fe ? '<b>Earlies del FOS (automático): ' + N(feExcl()) + '</b> = ' + N(fe.n) + ' sin HU + ' + N(fe.hN) + ' en ' + N(fe.hCount) + ' HUs de días anteriores' + (Object.keys(fe.byDay).length ? ' (' + Object.entries(fe.byDay).sort().map(([d, n]) => d + ': ' + N(n)).join(' · ') + ')' : '') + ' · paquetes y HUs con último movimiento antes de las ' + hh(a.startHour) + ' del ' + opDayLabel() + (c && c.antCount != null && c.antCount ? ' · los ' + N(c.antCount) + ' de días anteriores del archivo no se restan (los toma el FOS)' : c && c.antCount == null && c.anteriores ? ' · ⚠ volvé a cargar el archivo para no restar dos veces los de días anteriores' : '') + (fe.dup ? ' · ' + N(fe.dup) + ' ya estaban en el archivo' : '') + ' · leído ' + new Date(fe.at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + (fe.errors ? ' · ⚠ ' + fe.errors + ' zonas sin respuesta' : '') : live.feBusy ? 'Earlies pendientes del FOS: leyendo…' : live.feError ? '⚠ Earlies pendientes del FOS: ' + esc(live.feError) : 'Earlies pendientes del FOS: se leen con la próxima actualización');
+  if (!a.feOff) parts.push(fe ? '<b>Earlies del FOS (automático): ' + N(feExcl()) + '</b> = ' + N(fe.n) + ' sin HU + ' + N(fe.hN) + ' en ' + N(fe.hCount) + ' HUs de días anteriores' + (Object.keys(fe.byDay).length ? ' (' + Object.entries(fe.byDay).sort().map(([d, n]) => d + ': ' + N(n)).join(' · ') + ')' : '') + ' · paquetes y HUs con último movimiento antes de las ' + hh(huStartHour()) + ' del ' + opDayLabel() + (c && c.antCount != null && c.antCount ? ' · los ' + N(c.antCount) + ' de días anteriores del archivo no se restan (los toma el FOS)' : c && c.antCount == null && c.anteriores ? ' · ⚠ volvé a cargar el archivo para no restar dos veces los de días anteriores' : '') + (fe.dup ? ' · ' + N(fe.dup) + ' ya estaban en el archivo' : '') + ' · leído ' + new Date(fe.at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + (fe.errors ? ' · ⚠ ' + fe.errors + ' zonas sin respuesta' : '') : live.feBusy ? 'Earlies pendientes del FOS: leyendo…' : live.feError ? '⚠ Earlies pendientes del FOS: ' + esc(live.feError) : 'Earlies pendientes del FOS: se leen con la próxima actualización');
   const s = fosSummary(), air = a.excludeAir && s ? s.meliAir : 0;
   if (a.excludeAir) parts.unshift('MELI Air: ' + (s ? N(air) : '—') + ' (zonas _A)');
   return '<b>Día operativo ' + opDayLabel() + '</b> (hasta las ' + hh(a.startHour) + ' del día siguiente) · ' +
@@ -1576,8 +1579,8 @@ export function liveView() {
   if ($('lvGoogle')) $('lvGoogle').onclick = () => gsConnect();
   if ($('lvTms')) $('lvTms').onclick = () => api().connectTms(SITE);
   if ($('lvBo')) $('lvBo').onclick = () => medidasModal('');
-  $('lvHuStart').onchange = e => { saveAdj({ huStart: Number(e.target.value) }); if (excFile && adj().csv && adj().csv.mode !== 'todos') procesarExclusion(excFile); else paint(); };
-  $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); if (excFile && adj().csv && adj().csv.mode !== 'todos') procesarExclusion(excFile); else { paint(); refresh(); } };
+  $('lvHuStart').onchange = e => { saveAdj({ huStart: Number(e.target.value) }); refreshEarlies(true); if (excFile && adj().csv && adj().csv.mode !== 'todos') procesarExclusion(excFile); else paint(); };
+  $('lvStart').onchange = e => { saveAdj({ startHour: Number(e.target.value) }); refreshEarlies(true); if (excFile && adj().csv && adj().csv.mode !== 'todos') procesarExclusion(excFile); else { paint(); refresh(); } };
   $('lvExcMode').onchange = e => { saveAdj({ fileMode: e.target.value }); if (excFile) procesarExclusion(excFile); else paint(); };
   $('lvAir').onchange = e => { saveAdj({ excludeAir: e.target.checked }); live.expanded.clear(); paint(); };
   $('lvFe').onchange = e => { saveAdj({ feOff: !e.target.checked }); live.expanded.clear(); paint(); if (e.target.checked) refreshEarlies(true); };

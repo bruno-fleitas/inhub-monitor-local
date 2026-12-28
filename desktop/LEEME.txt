@@ -230,4 +230,6 @@ EARLIES CON HU (1.8.0)
   del archivo no se restan (los toma el FOS); el archivo sigue sirviendo para «antes de la hora de inicio»
   y «después de las 00:00». Si desmarcás «Excluir earlies (FOS)», vuelve a usar el archivo para todo.
 - El export suma los renglones de HU (con la cantidad de piezas).
+- 1.8.1: early = último movimiento anterior a «Armado de HU desde» del día operativo (00:00 por defecto),
+  o sea solo días anteriores. Lo del mismo día entre las 00:00 y el inicio del inhub ya no cuenta como early.
 
