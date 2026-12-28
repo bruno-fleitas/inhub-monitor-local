@@ -232,4 +232,9 @@ EARLIES CON HU (1.8.0)
 - El export suma los renglones de HU (con la cantidad de piezas).
 - 1.8.1: early = último movimiento anterior a «Armado de HU desde» del día operativo (00:00 por defecto),
   o sea solo días anteriores. Lo del mismo día entre las 00:00 y el inicio del inhub ya no cuenta como early.
+- 1.8.5: las exclusiones se reparten entre los renglones del FOS sin repetirse. Antes, con varios días
+  tildados, una zona que aparecía en dos días restaba sus earlies dos veces en el proceso (por eso el
+  TOTAL del proceso daba menos que el bipeado). Ahora los earlies del FOS van al renglón exacto (día,
+  zona y CPT) y lo del archivo se descuenta una sola vez por zona. Los earlies cuentan solo de los días
+  tildados. El ajuste avisa si el total del FOS tiene piezas sin zona/CPT en el detalle.
 

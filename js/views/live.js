@@ -165,23 +165,28 @@ function feCut() { const [y, m, d] = opDay().split('-').map(Number); return new 
 let feMemo = null;
 function feData() {
   const f = live.fe, a = adj(); if (!f || f.day !== opDay() || a.feOff || f.cut !== feCut()) return null;
-  if (feMemo && feMemo.f === f && feMemo.c === a.csv && feMemo.air === a.excludeAir) return feMemo.v;
-  const ex = new Set(feOwnsAnt() ? [] : a.csv?.exIds || []), byZone = {}, byDay = {}; let n = 0, air = 0, dup = 0;
+  const days = new Set(fosReps().map(r => r.day)), dk = [...days].join(',');
+  if (feMemo && feMemo.f === f && feMemo.c === a.csv && feMemo.air === a.excludeAir && feMemo.dk === dk) return feMemo.v;
+  const ex = new Set(feOwnsAnt() ? [] : a.csv?.exIds || []), byZone = {}, byDay = {}, byKey = {}, huKey = {}; let n = 0, air = 0, dup = 0;
   for (const [id, v] of f.ids) {
+    if (v.day && !days.has(v.day)) continue; // solo los días tildados en «Días del FOS»
     if (ex.has(id)) { dup++; continue; }
     byZone[v.zone] = (byZone[v.zone] || 0) + 1; n++;
+    const kk = feKey(v.day, v.zone, v.cpt); byKey[kk] = (byKey[kk] || 0) + 1;
     const d = v.t ? new Date(v.t).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : '?'; byDay[d] = (byDay[d] || 0) + 1;
     if (isAirZone(v.zone)) air++;
   }
   // earlies con HU: piezas de HUs con último movimiento de días anteriores
   const huZone = {}; let hN = 0, hAir = 0, hCount = 0;
   for (const h of f.hus || []) {
+    if (h.day && !days.has(h.day)) continue;
     const z = (huZone[h.zone] ||= { ab: 0, ce: 0 }); if (h.open) z.ab += h.n; else z.ce += h.n;
+    const hk = (huKey[feKey(h.day, h.zone, h.cpt)] ||= { ab: 0, ce: 0 }); if (h.open) hk.ab += h.n; else hk.ce += h.n;
     hN += h.n; hCount++; if (isAirZone(h.zone)) hAir += h.n;
     const d = h.t ? new Date(h.t).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : '?'; byDay[d] = (byDay[d] || 0) + h.n;
   }
-  const v = { n, air, byZone, byDay, dup, at: f.at, errors: f.errors, huZone, hN, hAir, hCount };
-  feMemo = { f, c: a.csv, air: a.excludeAir, v }; return v;
+  const v = { n, air, byZone, byDay, byKey, huKey, dup, at: f.at, errors: f.errors, huZone, hN, hAir, hCount };
+  feMemo = { f, c: a.csv, air: a.excludeAir, dk, v }; return v;
 }
 // Export para validar: un renglón por shipment excluido, con de dónde sale y por qué.
 function exportEarlies() {
@@ -226,6 +231,28 @@ async function refreshEarlies(force) {
   paint();
 }
 // Descuento por zona para el Control HU y el detalle: { inhub, processed, closed }
+// Reparte las exclusiones entre los renglones del FOS sin repetirlas. Una misma zona aparece en varios
+// días (y a veces CPT): antes cada renglón restaba la exclusión completa de la zona, y con varios días
+// tildados los earlies se restaban dos o más veces en el proceso. Ahora los earlies del FOS van al
+// renglón exacto (día, zona y CPT) y lo del archivo se descuenta una sola vez por zona.
+const feKey = (day, zone, cpt) => { const t = Date.parse(cpt || ''); return day + '|' + String(zone || '').trim() + '|' + (t ? new Date(t).toISOString().replace('.000Z', 'Z') : ''); };
+function makeExcl() {
+  const fd = feData(), z0 = adj().csv?.byZone || {}, sk = feOwnsAnt(), rem = new Map();
+  const csvZ = zone => { if (!rem.has(zone)) { const z = z0[zone]; { const ab = z ? (z.ab || 0) - (sk ? z.antAb || 0 : 0) : 0, ce = z ? (z.ce || 0) - (sk ? z.antCe || 0 : 0) : 0, et = z ? (z.et || 0) - (sk ? z.antEt || 0 : 0) : 0; rem.set(zone, z ? { ab, ce, pe: Math.max(0, et - ab - ce) } : null); } } return rem.get(zone); };
+  return (rep, g, d) => {
+    const et0 = Number(d.totalInhub) || 0, pr0 = Number(d.processed) || 0, ce0 = Number(d.totalClosed) || 0, k = feKey(rep.day, d.zone, d.cpt || g.cpt);
+    const fp = fd?.byKey?.[k] || 0, fh = fd?.huKey?.[k] || { ab: 0, ce: 0 };
+    let inhub = fp + fh.ab + fh.ce, processed = fh.ab + fh.ce, closed = fh.ce;
+    const z = csvZ(String(d.zone || '').trim());
+    if (z) { // lo del archivo: hasta lo que queda en este renglón (cerrado, abierto, pendiente) y se descuenta de la zona
+      const avCe = Math.max(0, ce0 - closed), avAb = Math.max(0, (pr0 - ce0) - (processed - closed)), avPe = Math.max(0, (et0 - pr0) - (inhub - processed));
+      const ce = Math.min(z.ce, avCe), ab = Math.min(z.ab, avAb), pe = Math.min(z.pe, avPe);
+      z.ce -= ce; z.ab -= ab; z.pe -= pe;
+      inhub += ce + ab + pe; processed += ce + ab; closed += ce;
+    }
+    return { inhub, processed, closed };
+  };
+}
 function zoneExcl(zone) {
   const z = adj().csv?.byZone?.[zone], fd = feData(), f = fd?.byZone?.[zone] || 0, h = fd?.huZone?.[zone];
   if (!z && !f && !h) return null;
@@ -392,9 +419,10 @@ function fosSummary() {
 function zonas() {
   const out = [];
   const noAir = adj().excludeAir;
+  const exAt = makeExcl();
   for (const rep of fosReps()) for (const g of rep.data?.cpts || []) for (let d of g.details || []) {
     if (noAir && isAirZone(d.zone)) continue;
-    const w = d.wave || g.wave || {}, ex = zoneExcl(d.zone) || { inhub: 0, processed: 0, closed: 0 };
+    const w = d.wave || g.wave || {}, ex = exAt(rep, g, d);
     d = { ...d, totalInhub: Math.max(0, (Number(d.totalInhub) || 0) - ex.inhub), processed: Math.max(0, (Number(d.processed) || 0) - ex.processed), totalClosed: Math.max(0, (Number(d.totalClosed) || 0) - ex.closed) };
     const h = (d.hus || []).reduce((a, x) => { for (const k of ['total', 'opened', 'closed', 'loaded', 'sent']) a[k] = (a[k] || 0) + (Number(x[k]) || 0); return a; }, {});
     out.push({
@@ -909,8 +937,9 @@ function huRowsFos() {
   const byCpt = new Map(), air = { etiquetado: 0, abierto: 0, cerrado: 0, pendiente: 0 };
   // El proceso usa siempre los mismos días tildados en «Días del FOS» que el bipeado (así dan igual)
   const sel = fosReps(), reps = sel.includes(main) ? [main, ...sel.filter(r => r !== main)] : (sel.length ? sel : [main]);
+  const exAt = makeExcl();
   reps.forEach((rep, ri) => { for (const g of rep.data?.cpts || []) for (const d of g.details || []) {
-    const ex = zoneExcl(d.zone) || { inhub: 0, processed: 0, closed: 0 };
+    const ex = exAt(rep, g, d);
     const et = Math.max(0, (Number(d.totalInhub) || 0) - ex.inhub), pr = Math.min(et, Math.max(0, (Number(d.processed) || 0) - ex.processed)), ce = Math.min(pr, Math.max(0, (Number(d.totalClosed) || 0) - ex.closed));
     const x = { etiquetado: et, abierto: Math.max(0, pr - ce), cerrado: ce, pendiente: Math.max(0, et - pr) };
     const target = /_A$/i.test(String(d.zone || '').trim()) ? air : (() => {
