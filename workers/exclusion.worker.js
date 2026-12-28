@@ -107,11 +107,15 @@ async function process(file, day, startHour, modeReq, huStart) {
   }
   // detalle por zona: etiquetado / abierto / cerrado (misma regla que Control HU)
   const byZone = {}; let sinZona = 0; const times = [];
-  for (const { zone, status, tmin, huKeep } of byId.values()) {
+  let antCount = 0;
+  for (const { zone, status, tmin, huKeep, why } of byId.values()) {
+    if (why === 'anterior') antCount++;
     if (tmin != null) times.push(tmin);
     if (!zone) { sinZona++; continue; }
     const z = byZone[zone] || (byZone[zone] = { total: 0, et: 0, ab: 0, ce: 0 });
     z.total++;
+    // los de días anteriores también por separado: si el FOS toma los earlies solo, no se restan dos veces
+    if (why === 'anterior') { z.antTotal = (z.antTotal || 0) + 1; if (ETIQ.has(status)) { z.antEt = (z.antEt || 0) + 1; if (ABIERTO.has(status)) z.antAb = (z.antAb || 0) + 1; if (CERRADO.has(status)) z.antCe = (z.antCe || 0) + 1; } }
     if (huKeep) { z.keep = (z.keep || 0) + 1; continue; } // sigue contando en el Control HU
     if (ETIQ.has(status)) { z.et++; if (ABIERTO.has(status)) z.ab++; if (CERRADO.has(status)) z.ce++; }
   }
@@ -119,7 +123,7 @@ async function process(file, day, startHour, modeReq, huStart) {
   const exIds = byId.size <= 80000 ? [...byId.keys()] : null; // para no restar dos veces con los earlies del FOS
   // detalle para exportar (queda solo en memoria): id, zona, estado, motivo, minuto de ingreso
   const exRows = byId.size <= 80000 ? [...byId].map(([id, x]) => [id, x.zone, x.status, x.why || '', x.tmin]) : null;
-  return { mode, count: byId.size, times, exIds, exRows, rows, unicos: all.size, sinFecha, antes, post00, dentro, anteriores, byZone, sinZona, day, startHour, huStart, huKeep: huKeepN, fileName: file.name };
+  return { mode, count: byId.size, antCount, times, exIds, exRows, rows, unicos: all.size, sinFecha, antes, post00, dentro, anteriores, byZone, sinZona, day, startHour, huStart, huKeep: huKeepN, fileName: file.name };
 }
 
 self.onmessage = async e => {

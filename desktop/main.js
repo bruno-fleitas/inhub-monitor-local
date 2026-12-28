@@ -211,10 +211,19 @@ async function fosEarlies(site, items, cutoff) {
       if (stop || !fresh || (total && seen.size >= total)) break;
       const last = res[res.length - 1]; after = String(last.shipmentId); afterDate = String(last.lastEventDate); page++;
     }
-    return { zone: it.zone, cpt: it.cpt, day: it.day, found };
+    return found;
   };
+  // HUs de la zona y CPT (abiertas, cerradas o despachadas) con último movimiento anterior al corte:
+  // sus piezas son earlies que ya tienen HU (el FOS de hoy las sigue contando).
+  const hus = async it => {
+    const q = new URLSearchParams({ cpt: String(it.cpt), zone: String(it.zone), flow: 'sales', logisticType: 'hub' });
+    const r = await fosGet(FOS_ORIGIN + '/api/monitor/hu/facility/' + encodeURIComponent(facility) + '?' + q);
+    return (Array.isArray(r?.hus) ? r.hus : []).filter(h => { const t = Date.parse(h?.lastEventDate || ''); return t && t < cut; })
+      .map(h => [String(h.huId || ''), Number(h.packages) || 0, String(h.status || ''), String(h.lastEventDate || '')]);
+  };
+  const both = async it => ({ zone: it.zone, cpt: it.cpt, day: it.day, found: it.pend ? await one(it) : [], hus: it.hu ? await hus(it) : [] });
   const out = []; let i = 0;
-  await Promise.all(Array.from({ length: 4 }, async () => { while (i < items.length) { const it = items[i++]; try { out.push(await one(it)); } catch (e) { if (e.message === 'SIN_SESION_FOS') throw e; out.push({ ...it, found: [], error: e.message }); } } }));
+  await Promise.all(Array.from({ length: 4 }, async () => { while (i < items.length) { const it = items[i++]; try { out.push(await both(it)); } catch (e) { if (e.message === 'SIN_SESION_FOS') throw e; out.push({ ...it, found: [], hus: [], error: e.message }); } } }));
   return { at: Date.now(), cutoff, results: out };
 }
 

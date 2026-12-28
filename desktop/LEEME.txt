@@ -221,3 +221,13 @@ EARLIES PENDIENTES DEL FOS (AUTOMÁTICO, 1.7.0)
   CPT, último movimiento del FOS, ingreso al inhub del TMS, estado y si se resta o ya estaba contado.
   El detalle del TMS sale del archivo cargado en esta sesión (si abriste la app de nuevo, volvé a cargarlo).
 
+EARLIES CON HU (1.8.0)
+- Los earlies automáticos del FOS ahora incluyen los que ya tienen HU (abierta, cerrada o despachada):
+  para cada zona y CPT con piezas en HU se pide la lista de HUs del FOS (/api/monitor/hu/facility) y las
+  HUs con último movimiento anterior a la hora de inicio del día operativo cuentan como earlies con todas
+  sus piezas (p. ej. una HU SENT del 22/12 con 7 piezas que el FOS de hoy sigue contando).
+- Con esto los earlies salen completos del FOS, sin TMS. Si además cargás un TMS, los de días anteriores
+  del archivo no se restan (los toma el FOS); el archivo sigue sirviendo para «antes de la hora de inicio»
+  y «después de las 00:00». Si desmarcás «Excluir earlies (FOS)», vuelve a usar el archivo para todo.
+- El export suma los renglones de HU (con la cantidad de piezas).
+
