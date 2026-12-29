@@ -9,7 +9,7 @@ import { $ } from '../core/dom.js';
 import { nf, pf, esc } from '../core/formatters.js';
 import { onceWorker } from '../core/workers.js';
 import { copyElementImage } from '../ui/snapshot.js';
-import { meliSnapshot, meliRefreshNow, meliHuRow } from './live.js?v=live-46';
+import { meliSnapshot, meliRefreshNow, meliHuRow } from './live.js?v=live-47';
 
 const SITE = 'soldati', WORKER = './workers/meliair.worker.js?v=meli-1';
 const LS = { cfg: 'meli_cfg_' + SITE, csv: 'meli_csv_' + SITE, unlock: 'meli_unlock' };
@@ -138,44 +138,80 @@ function compute() {
 // ---------- pintado ----------
 const tone = (v, ok) => v == null ? '' : ok ? 'ma-ok' : 'ma-bad';
 function kpis(d) {
+  // Resumen fácil de leer: una barra de avance contra el objetivo + 4 números grandes y el resto chiquito.
   const k = (l, v, sub, cls = '', tip = '') => '<div class="ma-kpi ' + cls + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><span>' + l + '</span><b>' + v + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+  const mini = (l, v, tip = '') => '<div class="ma-mini"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><span>' + l + '</span><b>' + v + '</b></div>';
   const pBip = d.base ? 100 * d.cumBip / d.base : null, dif = d.bipMeli - d.objNow;
   const hu = meliHuRow();
-  const huRow = hu ? '<div class="ma-hu"><div class="ma-hu-t">Igual al Control HU · Armado de HU MELI Air (FOS)</div><div class="ma-kpis ma-kpis-hu">' +
-    k('Etiquetado', N(hu.et), 'total del FOS') + k('HU abierto', N(hu.ab)) + k('HU cerrado', N(hu.ce)) + k('Pendiente de HU', N(hu.pend), 'sin HU ahora', 'ma-warn') +
-    k('% avance', P(hu.av), '(abierto + cerrado) ÷ etiquetado', tone(hu.av, hu.av >= 99.5)) + '</div></div>' : '';
-  const firstLive = d.snap.samples.length ? d.snap.samples[0][0] : null, desde = d.csv ? HH(d.st) : firstLive ? hm(firstLive) + ' (app abierta)' : '—';
-  return huRow + '<div class="ma-kpis">' +
-    k('Arrastre días anteriores', N(d.backlog), d.csv ? 'sin HU a las ' + HH(d.st) + ' de otros días' : 'cargá el TMS de hoy', '', 'Piezas Meli Air que ingresaron otro día (hasta 7 días atrás) y a las ' + HH(d.st) + ' de hoy seguían sin HU. Sale del CSV del TMS de hoy.') +
-    k('Arribado hoy', N(d.totArr), 'desde las ' + desde) +
-    k('Bipeado en HU', N(d.cumBip), d.bipOld ? N(d.bipOld) + ' del arrastre' : '') +
-    k('% bipeado', P(pBip), 'sobre arrastre + arribado', tone(pBip, pBip >= 99.5)) +
-    k('Objetivo a esta hora', N(d.objNow), 'del día ' + N(d.objDay) + ' (' + N(d.c.obj) + '/h)') +
-    k('Bipeado Meli Air vs objetivo', (dif >= 0 ? '+' : '') + N(dif), N(d.bipMeli) + ' desde las ' + HH(d.c.from), tone(dif, dif >= 0)) +
-    k('Velocidad última hora', N(d.vel), 'pzs/h', tone(d.vel, d.vel >= d.c.obj)) +
-    k('Necesaria hasta ' + HH(d.c.to), N(d.need), d.remH ? pf.format(d.remH) + ' h restantes' : 'terminó el horario') +
+  const huRow = hu ? '<div class="ma-hu"><div class="ma-hu-t">Armado de HU MELI Air (FOS) · igual al Control HU</div><div class="ma-hu-line">' +
+    mini('Etiquetado', N(hu.et)) + mini('HU abierto', N(hu.ab)) + mini('HU cerrado', N(hu.ce)) + mini('Pendiente de HU', '<em class="ma-y">' + N(hu.pend) + '</em>') +
+    '<div class="ma-mini ' + tone(hu.av, hu.av >= 99.5) + '"><span>% avance</span><b>' + P(hu.av) + '</b></div></div></div>' : '';
+  const firstLive = d.snap.samples.length ? d.snap.samples[0][0] : null, desde = d.csv ? HH(d.st) : firstLive ? hm(firstLive) : '—';
+  // barra: bipeado del horario Meli Air vs objetivo del día, con la marca de «a esta hora»
+  const pct = x => d.objDay ? Math.max(0, Math.min(100, 100 * x / d.objDay)) : 0;
+  const bar = '<div class="ma-prog"><div class="ma-prog-t"><span><b>Bipeado Meli Air: ' + N(d.bipMeli) + '</b> de <b>' + N(d.objDay) + '</b> del objetivo del día (' + HH(d.c.from) + ' a ' + HH(d.c.to) + ' · ' + N(d.c.obj) + '/h)</span>' +
+    '<span class="' + (dif >= 0 ? 'ma-pos' : 'ma-neg') + '">' + (dif >= 0 ? 'Vamos adelantados ' : 'Vamos atrasados ') + N(Math.abs(dif)) + ' piezas</span></div>' +
+    '<div class="ma-prog-bar"><i class="' + (dif >= 0 ? 'ok' : 'bad') + '" style="width:' + pct(d.bipMeli) + '%"></i><u style="left:' + pct(d.objNow) + '%" title="Objetivo a esta hora: ' + N(d.objNow) + '"></u></div>' +
+    '<div class="ma-prog-l"><span>0</span><span>▲ objetivo a esta hora: ' + N(d.objNow) + '</span><span>' + N(d.objDay) + '</span></div></div>';
+  return huRow + bar + '<div class="ma-kpis ma-kpis-main">' +
+    k('Pendiente sin HU', N(d.lastQ ?? d.pendFos), 'lo que falta bipear ahora', 'ma-warn') +
+    k('Velocidad última hora', N(d.vel) + '<small> pzs/h</small>', 'necesaria ' + N(d.need) + ' pzs/h' + (d.remH ? ' · ' + pf.format(d.remH) + ' h restantes' : ''), tone(d.vel, d.need == null || d.vel >= d.need)) +
     k('Proyección al cierre', N(d.proy), 'objetivo ' + N(d.objDay), tone(d.proy, d.proy >= d.objDay)) +
-    k('Usuarios activos', N(d.snap.tmsOk ? d.activos : null), d.snap.tmsOk ? 'últimos ' + d.snap.activeMins + ' min (TMS)' : 'conectá el TMS') +
-    k('Productividad', N(d.prod), 'pzs/h por usuario') +
-    k('Tiempo ocioso', N(d.idleTot) + ' min', 'sin bipeo con pendiente (> ' + d.c.gap + ' min)', d.idleTot > 0 ? 'ma-warn' : '') +
+    k('% bipeado', P(pBip), 'sobre arrastre + arribado', tone(pBip, pBip >= 99.5)) +
+    '</div><div class="ma-minis">' +
+    mini('Arrastre otros días', N(d.backlog), 'Piezas Meli Air de otros días que a las ' + HH(d.st) + ' seguían sin HU (sale del CSV del TMS de hoy)') +
+    mini('Arribado hoy', N(d.totArr) + ' <small>desde ' + desde + '</small>') +
+    mini('Bipeado en HU', N(d.cumBip)) +
+    mini('Usuarios activos', d.snap.tmsOk ? N(d.activos) : '—', d.snap.tmsOk ? 'últimos ' + d.snap.activeMins + ' min (TMS)' : 'conectá el TMS') +
+    mini('Pzs/h por usuario', N(d.prod)) +
+    mini('Tiempo ocioso', N(d.idleTot) + ' min', 'minutos sin bipeo con pendiente (más de ' + d.c.gap + ' min seguidos)') +
     '</div>';
 }
+// Gráficos simples: 1) por hora, arribó vs bipeado con el objetivo (verde si llegó, rojo si no);
+// 2) cuánto quedó sin HU al cierre de cada hora (si sube, se acumula).
 function chart(d) {
-  const r = d.rows.filter(x => x.has || (x.obj != null && !x.future) || x.running).length ? d.rows : [];
-  const show = d.rows.filter((x, i) => i <= Math.max(15, d.rows.findLastIndex(y => y.has || y.obj != null)));
-  if (!r.length) return '';
-  const W = 900, Hh = 300, L = 46, R = 14, T = 20, B = 34, n = show.length, bw = (W - L - R) / n;
-  const raw = Math.max(1, ...show.map(x => Math.max(x.arr || 0, x.bip || 0, x.quedo || 0, x.obj || 0))) * 1.08, stp = [100, 200, 250, 500, 1000, 2000, 2500, 5000].find(v => raw / 4 <= v) || Math.ceil(raw / 4000) * 1000, max = stp * 4;
-  const Y = v => T + (Hh - T - B) * (1 - v / max), X = i => L + bw * i + bw / 2;
-  const grid = Array.from({ length: 5 }, (_, k) => { const v = max * k / 4; return '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" class="ma-grid"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" class="ma-ax">' + N(v) + '</text>'; }).join('');
-  const bars = show.map((x, i) => x.arr == null ? '' : '<rect x="' + (L + bw * i + bw * .18) + '" y="' + Y(x.arr) + '" width="' + bw * .64 + '" height="' + (Hh - B - Y(x.arr)) + '" rx="3" class="ma-bar"><title>' + HH(x.clock) + ' · arribó ' + N(x.arr) + '</title></rect>').join('');
-  const path = (k, cls) => { let p = '', pts = ''; show.forEach((x, i) => { if (x[k] == null) return; p += (p ? 'L' : 'M') + X(i) + ' ' + Y(x[k]); pts += '<circle cx="' + X(i) + '" cy="' + Y(x[k]) + '" r="3.5" class="' + cls + '-pt"><title>' + HH(x.clock) + ' · ' + N(x[k]) + '</title></circle>'; }); return p ? '<path d="' + p + '" class="' + cls + '"/>' + pts : ''; };
-  const objLine = (() => { let p = ''; show.forEach((x, i) => { if (x.obj == null) return; const a = L + bw * i, b = a + bw; p += 'M' + a + ' ' + Y(x.obj) + 'L' + b + ' ' + Y(x.obj); }); return p ? '<path d="' + p + '" class="ma-obj"/>' : ''; })();
-  const now = d.rows.findIndex(x => x.running), nowX = now >= 0 ? L + bw * now + bw * ((d.snap.now - d.rows[now].H0) / H) : null;
-  const labels = show.map((x, i) => '<text x="' + X(i) + '" y="' + (Hh - B + 16) + '" text-anchor="middle" class="ma-ax">' + String(x.clock).padStart(2, '0') + '</text>').join('');
-  return '<div class="ma-card"><div class="ma-card-h"><h3>Curva de arribo y bipeo · Meli Air</h3><div class="ma-legend"><i class="lg-bar"></i>Arribó <i class="lg-bip"></i>Bipeado en HU <i class="lg-q"></i>Quedó sin HU <i class="lg-obj"></i>Objetivo</div></div>' +
-    '<svg viewBox="0 0 ' + W + ' ' + Hh + '" class="ma-svg">' + grid + bars + objLine + path('quedo', 'ma-q') + path('bip', 'ma-bip') + labels +
-    (nowX ? '<line x1="' + nowX + '" x2="' + nowX + '" y1="' + T + '" y2="' + (Hh - B) + '" class="ma-now"/><text x="' + nowX + '" y="' + (T - 6) + '" text-anchor="middle" class="ma-ax">ahora</text>' : '') + '</svg></div>';
+  const last = d.rows.findLastIndex(y => y.has);
+  if (last < 0) return '';
+  const first = Math.max(0, d.rows.findIndex(y => y.has || y.obj != null));
+  const show = d.rows.slice(first, Math.max(last, d.rows.findLastIndex(y => y.obj != null)) + 1);
+  const W = 900, n = show.length, L = 40, R = 10;
+  const bw = (W - L - R) / n;
+  // escala «redonda» con el máximo justo arriba del dato más alto (sin tanto espacio vacío)
+  const scale = raw => { const step = [25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000].find(v => raw / 5 <= v) || Math.ceil(raw / 50000) * 10000; return { max: step * Math.max(1, Math.ceil(raw / step)), step }; };
+  // --- 1) por hora
+  const H1 = 250, T1 = 24, B1 = 30;
+  const sc1 = scale(Math.max(1, ...show.map(x => Math.max(x.arr || 0, x.bip || 0, x.obj || 0))) * 1.12), max1 = sc1.max;
+  const Y1 = v => T1 + (H1 - T1 - B1) * (1 - v / max1);
+  const grid = (Y, sc, Wd) => Array.from({ length: Math.round(sc.max / sc.step) + 1 }, (_, k) => { const v = sc.step * k; return '<line x1="' + L + '" x2="' + (Wd - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" class="ma-grid"/><text x="' + (L - 5) + '" y="' + (Y(v) + 4) + '" text-anchor="end" class="ma-ax">' + N(v) + '</text>'; }).join('');
+  const lab = (x, y, t, cls) => '<text x="' + x + '" y="' + y + '" text-anchor="middle" class="' + cls + '">' + t + '</text>';
+  let g1 = '';
+  show.forEach((x, i) => {
+    const x0 = L + bw * i, w = bw * .36;
+    if (x.arr != null) g1 += '<rect x="' + (x0 + bw * .1) + '" y="' + Y1(x.arr) + '" width="' + w + '" height="' + (H1 - B1 - Y1(x.arr)) + '" rx="2" class="ma-bar-arr"><title>' + HH(x.clock) + ' · arribó ' + N(x.arr) + '</title></rect>' + (x.arr ? lab(x0 + bw * .1 + w / 2, Y1(x.arr) - 4, N(x.arr), 'ma-vl ma-vl-a') : '');
+    if (x.bip != null) {
+      const ok = x.objNowH == null || x.bip >= x.objNowH;
+      g1 += '<rect x="' + (x0 + bw * .54) + '" y="' + Y1(x.bip) + '" width="' + w + '" height="' + (H1 - B1 - Y1(x.bip)) + '" rx="2" class="' + (ok ? 'ma-bar-ok' : 'ma-bar-bad') + '"><title>' + HH(x.clock) + ' · bipeado ' + N(x.bip) + (x.obj != null ? ' · objetivo ' + N(x.objNowH) : '') + '</title></rect>' + (x.bip || x.obj != null ? lab(x0 + bw * .54 + w / 2, Y1(x.bip) - 4, N(x.bip), 'ma-vl ' + (ok ? 'ma-vl-ok' : 'ma-vl-bad')) : '');
+    }
+    if (x.obj != null) g1 += '<line x1="' + (x0 + 2) + '" x2="' + (x0 + bw - 2) + '" y1="' + Y1(x.obj) + '" y2="' + Y1(x.obj) + '" class="ma-obj"/>';
+    g1 += lab(x0 + bw / 2, H1 - B1 + 17, String(x.clock).padStart(2, '0') + (x.running ? '*' : ''), 'ma-ax' + (x.running ? ' ma-ax-now' : ''));
+  });
+  const c1 = '<div class="ma-card ma-chart"><div class="ma-card-h"><h3>¿Llegamos al objetivo cada hora?</h3><div class="ma-legend"><i class="lg-arr"></i>Arribó <i class="lg-ok"></i>Bipeado (llegó) <i class="lg-bad"></i>Bipeado (no llegó) <i class="lg-obj"></i>Objetivo ' + N(d.c.obj) + '/h</div></div>' +
+    '<svg viewBox="0 0 ' + W + ' ' + H1 + '" class="ma-svg">' + grid(Y1, sc1, W) + g1 + '</svg><p class="ma-help">Cada hora: la barra celeste es lo que llegó y la otra lo que se bipeó en HU. Verde = llegó al objetivo de la hora, rojo = no llegó. * = hora en curso (se compara con el objetivo proporcional).</p></div>';
+  // --- 2) pendiente sin HU al cierre de cada hora
+  const pts = show.map((x, i) => x.quedo == null ? null : { i, v: x.quedo, x }).filter(Boolean);
+  let c2 = '';
+  if (pts.length) {
+    const H2 = 190, T2 = 22, B2 = 28, sc2 = scale(Math.max(1, ...pts.map(p => p.v)) * 1.15), max2 = sc2.max, Y2 = v => T2 + (H2 - T2 - B2) * (1 - v / max2), X = i => L + bw * i + bw / 2;
+    const line = pts.map((p, k) => (k ? 'L' : 'M') + X(p.i) + ' ' + Y2(p.v)).join('');
+    const area = line + 'L' + X(pts[pts.length - 1].i) + ' ' + (H2 - B2) + 'L' + X(pts[0].i) + ' ' + (H2 - B2) + 'Z';
+    const dots = pts.map((p, k) => { const up = k && p.v > pts[k - 1].v; return '<circle cx="' + X(p.i) + '" cy="' + Y2(p.v) + '" r="4" class="' + (up ? 'ma-q-up' : 'ma-q-dn') + '"><title>' + HH(p.x.clock) + ' · quedó sin HU ' + N(p.v) + '</title></circle>' + lab(X(p.i), Y2(p.v) - 8, N(p.v), 'ma-vl ' + (up ? 'ma-vl-bad' : 'ma-vl-ok')); }).join('');
+    const xl = show.map((x, i) => lab(X(i), H2 - B2 + 16, String(x.clock).padStart(2, '0'), 'ma-ax')).join('');
+    const a = pts[0].v, z = pts[pts.length - 1].v;
+    c2 = '<div class="ma-card ma-chart"><div class="ma-card-h"><h3>Pendiente sin HU al cierre de cada hora</h3><span class="ma-sub ' + (z > a ? 'ma-neg' : 'ma-pos') + '">' + (z > a ? '▲ se está acumulando' : '▼ va bajando') + ' (' + N(a) + ' → ' + N(z) + ')</span></div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H2 + '" class="ma-svg">' + grid(Y2, sc2, W) + '<path d="' + area + '" class="ma-q-area"/><path d="' + line + '" class="ma-q-line"/>' + dots + xl + '</svg>' +
+      '<p class="ma-help">Lo que quedó sin bipear al terminar cada hora (arrastre + arribado − bipeado). Punto rojo = subió respecto de la hora anterior, verde = bajó.</p></div>';
+  }
+  return '<div class="ma-charts">' + c1 + c2 + '</div>';
 }
 function hourTable(d) {
   const last = Math.max(15, d.rows.findLastIndex(y => y.has || y.obj != null));

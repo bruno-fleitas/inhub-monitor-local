@@ -43,10 +43,10 @@ async function process(file,labFile,cfg){
  let headers=null,indexes=null,d=',',offset=0,rest='';const size=file.size,chunk=4*1024*1024;
  function setup(h){indexes={inDate:idx(h,['Inbound Date Included']),outDate:idx(h,['Outbound Included Date']),outId:idx(h,['Outbound ID']),weight:idx(h,['Weight']),height:idx(h,['Height']),length:idx(h,['Length']),width:idx(h,['Width']),zone:idx(h,['Labeling Zone','SubCA']),ship:idx(h,['Shipment ID','SHIPMENT_ID','SHIPMENT ID','SHIPMENT']),status:idx(h,['Hub Status']),outUser:idx(h,['Outbound User IDs','Outbound User ID']),dispatchDate:idx(h,['Dispatch Date Finished']),dock:idx(h,['Inbound Dock ID']),inUser:idx(h,['Inbound User ID','Inbound User IDs'])};if(indexes.inDate<0)throw new Error('No se encontró Inbound Date Included en el TMS.')}
  function addSub(zone,cl){const k=zone||'SIN SUBCA';let g=sub.get(k);if(!g){g={subca:k,total:0,vol:0,big:0,sb:0};sub.set(k,g)}g.total++;if(cl!=='Paqueteria')g.vol++;if(cl==='Bigger')g.big++;if(cl==='SuperBigger')g.sb++}
- function addHu(zone,status,user,pout){
+ function addHu(zone,status,user,pout,cl){
    const k=zone||'SIN SUBCA';let g=huSub.get(k);
-   if(!g){g={subca:k,etiquetado:0,abierto:0,cerrado:0,finalizado:0,enDespacho:0,despachado:0};huSub.set(k,g)}
-   if(ETIQ.has(status)){g.etiquetado++;if(ABIERTO.has(status))g.abierto++;if(CERRADO.has(status))g.cerrado++;if(status==='HU finalizado')g.finalizado++;if(status==='HU en despacho')g.enDespacho++;if(status==='HU despachado')g.despachado++}
+   if(!g){g={subca:k,etiquetado:0,abierto:0,cerrado:0,finalizado:0,enDespacho:0,despachado:0,vEt:0,vAb:0,vCe:0};huSub.set(k,g)}
+   if(ETIQ.has(status)){g.etiquetado++;if(ABIERTO.has(status))g.abierto++;if(CERRADO.has(status))g.cerrado++;if(status==='HU finalizado')g.finalizado++;if(status==='HU en despacho')g.enDespacho++;if(status==='HU despachado')g.despachado++;if(cl&&cl!=='Paqueteria'){g.vEt++;if(ABIERTO.has(status))g.vAb++;if(CERRADO.has(status))g.vCe++}}
    const ot=ts(pout);
    if(HU_VISIBLE.has(status)&&pout?.h!=null&&pout.h>=0&&pout.h<=23)huByHour[pout.h]++;
    if(user&&USERS.has(status)){
@@ -62,7 +62,7 @@ async function process(file,labFile,cfg){
   if(/_a$/i.test(zone)){if(zone)zones[zone]=(zones[zone]||0)+1;if(sameDay(pin,cfg.selectedDate)){meliArrivals++;if(pin.h!=null&&pin.h>=0&&pin.h<=23)by[pin.h].meliArr++}if(hasHU&&sameDay(pout,cfg.selectedDate)){meliProcessed++;if(pout.h!=null&&pout.h>=0&&pout.h<=23)by[pout.h].meliProc++}}
   if(sid&&pin?.y!=null){const dp=parts(val(r,indexes.dispatchDate));dotRows.push({shipment:sid,hu:String(val(r,indexes.outId)).trim(),subca:zone,status:String(val(r,indexes.status)).trim(),inTs:ts(pin),dispatchTs:ts(dp)})}
   const status=statusOf(val(r,indexes.status)),outUser=String(val(r,indexes.outUser)).trim();
-  if(sameDay(pin,cfg.selectedDate)&&pin.h!=null&&pin.h>=huStart&&beforeCut(pin))addHu(zone,status,outUser,beforeCut(pout)?pout:null);
+  if(sameDay(pin,cfg.selectedDate)&&pin.h!=null&&pin.h>=huStart&&beforeCut(pin))addHu(zone,status,outUser,beforeCut(pout)?pout:null,cl);
   if(sid&&labs.has(sid)){found.add(sid);if(sameDay(pin,cfg.selectedDate)){arrived.add(sid);if(pin.h!=null&&pin.h>=0&&pin.h<=23)by[pin.h].labArr++}if(hasHU&&sameDay(pout,cfg.selectedDate)){processed.add(sid);if(pout.h!=null&&pout.h>=0&&pout.h<=23)by[pout.h].labProc++}}
  }
  while(offset<size){const end=Math.min(size,offset+chunk),buf=await file.slice(offset,end).arrayBuffer();let text=TEXT_DECODER.decode(buf,{stream:end<size});offset=end;text=rest+text;const ls=text.split(/\n/);rest=ls.pop()??'';for(let raw of ls){raw=raw.replace(/\r$/,'');if(!headers){d=delim(raw);headers=line(raw,d).map(x=>x.replace(/^\uFEFF/,'').trim());setup(headers);continue}if(raw.trim())row(dataLine(raw,d,headers.length))}self.postMessage({type:'PROGRESS',progress:Math.min(99,Math.round(offset/size*100))})}

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Inhub Monitor Local</title>
-  <link rel="stylesheet" href="./css/app.css?v=20261229-ocasa-4">
+  <link rel="stylesheet" href="./css/app.css?v=20261229-ocasa-5">
 </head>
 <body>
   <!-- LOGIN OVERLAY -->
@@ -37,6 +37,7 @@
       <button class="nav" data-view="huplan">Plan objetivo · HU</button>
       <button class="nav" data-view="docks">Productividad por dock</button>
       <button class="nav" data-view="mix">Mix · Voluminosos</button>
+      <button class="nav" data-view="vol">Voluminoso · Monitor</button>
       <button class="nav" data-view="subca">SubCA / CPT</button>
       <button class="nav" data-view="jornales">Dotación / Jornales</button>
       <button class="nav" data-view="mail">Vista Mail</button>
@@ -118,6 +119,7 @@
     <section id="view-plan" class="view"><article class="card"><h2>Plan vs Real · Vehículos</h2><div id="planView"></div></article></section>
     <section id="view-huplan" class="view"><article class="card"><h2>Plan objetivo · HU</h2><p class="muted">Objetivo de avance y hora configurados desde Control HU. Comparación de piezas requeridas y procesadas por hora, por site.</p><div id="huplanView"></div></article></section>
     <section id="view-docks" class="view"><div id="docksView" class="empty">Procesá un TMS para ver la productividad por dársena.</div></section>
+    <section id="view-vol" class="view"><div id="volView" class="empty">Procesá el TMS para ver el monitor de voluminosos.</div></section>
     <section id="view-mix" class="view"><article class="card"><h2>Mix / Voluminosos</h2><div id="mixView" class="empty">Los resultados aparecerán acá.</div></article></section>
     <section id="view-subca" class="view"><article class="card"><h2>SubCA / CPT</h2><div id="subcaView" class="empty">Los resultados aparecerán acá.</div></article></section>
     <section id="view-jornales" class="view"><article class="card"><h2>Dotación / Jornales</h2><div id="jornalesView" class="empty">Motor independiente para Soldati y Echeverría.</div></article></section>
@@ -127,6 +129,6 @@
     <section id="view-monitor" class="view"><div id="monitorView" class="empty">Procesá archivos para ver el monitor.</div></section>
   </main>
 
-  <script type="module" src="./js/app.js?v=20261229-ocasa-4"></script>
+  <script type="module" src="./js/app.js?v=20261229-ocasa-5"></script>
 </body>
 </html>

@@ -24,6 +24,7 @@ import { copyElementImage, copyCanvasImage } from '../ui/snapshot.js';
 import { drawHuCanvas, drawSpeedCanvas } from '../ui/huCanvas.js?v=hucanvas-1';
 import { vehiclePlan, vehicleBoxData, vehicleBoxHtml } from './planVsReal.js';
 import { pieCard } from './mix.js';
+import { volPanelHtml } from './voluminoso.js?v=vol-1';
 import { masters } from '../core/config.js';
 
 // Un mismo archivo para los dos monitores en vivo: se importa con «&site=echeverria» para Echeverría
@@ -1440,7 +1441,7 @@ function paint() {
   if (editing(host)) { deferPaint(host); return; }
   const scroll = host.querySelector('.lv-hu')?.scrollTop || 0;
   host.innerHTML =
-    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintSpr() + paintMixLive() + paintVeh() + paintCortes() + paintAudPie() + '</div><div class="lv-right">' + paintHuControl() + paintConectados() + paintVolCpt() + '</div></div>' +
+    '<div class="lv-top"><div class="lv-left">' + paintSpeed() + paintSpr() + paintMixLive() + paintVeh() + paintCortes() + paintAudPie() + '</div><div class="lv-right">' + paintHuControl() + paintConectados() + volPanelHtml(SITE, 'lv') + '</div></div>' +
     paintAudit() +
     paintBitacora() +
     (api()?.tmsHus ? '<details class="lv-fold" id="lvMlfFold"' + (live.mlfOpen ? ' open' : '') + '><summary>HUs en vivo · MLF (TMS) · tocá para ver u ocultar</summary>' + paintMlf() + '</details>' : '') +

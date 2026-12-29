@@ -23,7 +23,7 @@ export function onceWorker(url, payload, onp) {
 
 /*--------- WORKERS ONE-SHOT (TMS, ARRIBOS, REGISTROS, LABELLESS) ---------*/
 
-const TMS_URL = './workers/tms.worker.js?v=20261111-tms-1';
+const TMS_URL = './workers/tms.worker.js?v=20261229-vol-1';
 const FOS_URL = './workers/fos-inhub.worker.js?v=20261209-fos-1';
 
 export async function runInhubFile(site,onp){
