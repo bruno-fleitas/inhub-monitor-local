@@ -349,8 +349,8 @@
   },
   {
     "subca": "SLB1",
-    "ola": "amarillo",
-    "cpt": 3,
+    "ola": "azul",
+    "cpt": 4,
     "indicador": "prioritario"
   },
   {
@@ -592,5 +592,11 @@
     "ola": "verde",
     "cpt": 7,
     "indicador": "standard"
+  },
+  {
+    "subca": "SNQ3_A",
+    "ola": "violeta",
+    "cpt": 0,
+    "indicador": "prioritario"
   }
 ]
