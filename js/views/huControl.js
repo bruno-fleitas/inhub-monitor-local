@@ -9,7 +9,7 @@ import {
   huCptRows, huActiveUsers, huSeparateAir, huPct, huTone,
   huCptTracking, dotTarget, dotData, dotExport, dotVisibleRows
 } from '../domain/tms.js';
-import { huInhubMini } from './operation.js?v=20261229-ocasa-1';
+import { huInhubMini } from './operation.js?v=20261229-ocasa-2';
 import { drawHuCanvas } from '../ui/huCanvas.js?v=hucanvas-1';
 import { copyCanvasImage } from '../ui/snapshot.js';
 

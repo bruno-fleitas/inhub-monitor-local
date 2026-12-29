@@ -1363,3 +1363,6 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .ma-hu-t{color:#c4b5fd;font-weight:800;font-size:13px;margin-bottom:6px}
 .ma-kpis-hu{margin:0;grid-template-columns:repeat(5,1fr)}
 .lv-top.lv-top-csv{display:block;margin:0 0 12px}
+/* pestañas con CSV: el formato OCASA más compacto (no ocupa toda la pantalla) */
+.lv-top.lv-top-csv{zoom:.8}
+.lv-ocasa.lv-ocasa-csv{zoom:.8}

@@ -246,3 +246,6 @@ PESTAÑAS CON CSV EN FORMATO OCASA (1.9.0)
 - Resumen Inhub · Descarga: mismo cuadro «Últ. Actualización · OCASA» del monitor en vivo, con
   «📋 Copiar imagen» y «Copiar texto». Los datos salen de los CSV cargados (no es en vivo).
 
+
+1.9.1
+- Control HU e Inhub de las pestañas con CSV: el formato OCASA quedó más chico (no ocupa toda la pantalla).
