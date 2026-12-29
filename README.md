@@ -156,3 +156,11 @@ Google Sheets se lee en solo lectura con la sesión de Google de cada usuario (b
 Otras funciones de la app y de la web: botón **📋 Copiar imagen** en los gráficos y tablas de todas las pestañas (`js/ui/snapshot.js`, copia el bloque tal cual se ve) y menú lateral desplegable (☰), que recuerda si quedó oculto.
 
 Las demás pestañas no cambian: siguen funcionando con los CSV cargados a mano. En la versión web la pestaña en vivo no aparece.
+
+## Versión web (HTML de GitHub Pages) · formato OCASA con copiar imagen
+
+En el HTML (sin datos en vivo, todo desde los CSV que se suben):
+- **Control HU · Soldati / Echeverría**: resumen con % grande, MELI Air y tabla por CPT con el formato OCASA del monitor de escritorio; «Verde desde», «% grande verde desde» (99,5 por defecto) y «📋 Copiar imagen». Los usuarios activos salen del CSV cargado.
+- **Resumen Inhub · Descarga**: cuadro «Últ. Actualización · OCASA» con «📋 Copiar imagen» y «Copiar texto».
+- El dibujo de las imágenes es uno solo (`js/ui/huCanvas.js`) y lo usan la web y la app de escritorio.
+- Las pestañas en vivo quedan ocultas en la web: solo aparecen dentro de la app de escritorio.
