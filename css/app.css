@@ -1367,3 +1367,5 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 section[id^="view-live"] #lvData{zoom:.75}
 .lv-top.lv-top-csv{zoom:.62}
 .lv-ocasa.lv-ocasa-csv{zoom:.62}
+.lv-audpie-kpis small.lv-audpie-ref{display:block;font-size:11px;color:#9aaecb;font-weight:600;margin-top:2px}
+.lv-spr-hint{font-size:12px;margin-left:6px}

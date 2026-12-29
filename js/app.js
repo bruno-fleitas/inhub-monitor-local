@@ -11,8 +11,8 @@ import { getSession, login, logout, applyRoleFilter } from './core/auth.js';
 
 // ── Views ──
 import { summary } from './views/summary.js';
-import { operation } from './views/operation.js?v=20261229-ocasa-3';
-import { huControl, setRenderAll as setHuRenderAll, setRunT } from './views/huControl.js?v=20261229-ocasa-3';
+import { operation } from './views/operation.js?v=20261229-ocasa-4';
+import { huControl, setRenderAll as setHuRenderAll, setRunT } from './views/huControl.js?v=20261229-ocasa-4';
 import { curves } from './views/curves.js?v=20261217-vd-1';
 import { mix } from './views/mix.js?v=20261113-mix-totals-1';
 import { subca } from './views/subca.js';
@@ -23,8 +23,8 @@ import { dockDashboard } from './views/docks.js?v=20261117-docks-detail-2';
 import { planVsReal } from './views/planVsReal.js?v=20261217-veh-box-2';
 import { huGoalView } from './views/huGoal.js';
 import { masterUI } from './views/config.js';
-import { liveView, initLive } from './views/live.js?v=live-45';
-import { liveView as liveViewE, initLive as initLiveE } from './views/live.js?v=live-45&site=echeverria';
+import { liveView, initLive } from './views/live.js?v=live-46';
+import { liveView as liveViewE, initLive as initLiveE } from './views/live.js?v=live-46&site=echeverria';
 import { initMeliAir } from './views/meliAir.js?v=meli-5';
 import { initGoogleSheets, volumes as gsVolumes } from './core/gsheets.js';
 import { initSnapshots } from './ui/snapshot.js';

@@ -52,7 +52,8 @@ const LS = {
   mlf: 'live_mlf_' + SITE,           // ocupación MLF leída por HU { hu: [porcentaje, leído_ms] }
   dims: 'live_bo_dims',              // medidas del back office { shipment: [largo, ancho, alto, peso_g] }
   cmp: 'live_cmp_' + SITE,           // bitácora FOS vs TMS por día operativo { día: [filas] }
-  cortes: 'live_cortes_' + SITE,     // rango de los cortes horarios { from, to }
+  cortes: 'live_cortes_' + SITE,
+  spr: 'live_spr_' + SITE,         // rango del SPR por hora { from, to }     // rango de los cortes horarios { from, to }
   meliFos: 'live_meli_fos_' + SITE,  // Meli Air: lecturas del FOS del día operativo { day, s: [[t, etiq, en HU, cerrado]] }
   meliTms: 'live_meli_tms_' + SITE   // Meli Air: piezas por usuario y hora desde el TMS en vivo
 };
@@ -1127,14 +1128,19 @@ function paintSpr() {
   const nowH = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ }));
   const lastData = Array.from({ length: 24 }, (_, h) => h).filter(h => h >= st && (Number(vh[h]?.veh) || 0) > 0).pop();
   const end = Math.max(nowH >= st ? nowH : 23, lastData ?? st);
-  const hours = Array.from({ length: end - st + 1 }, (_, i) => st + i);
+  // filtro Desde/Hasta (queda guardado); la tabla, el TOTAL y la imagen copiada usan solo ese rango
+  const cfg = lsGet(LS.spr, {}) || {}, okH = v => Number.isInteger(v) && v >= 0 && v <= 23;
+  const from = okH(cfg.from) ? cfg.from : st, to = okH(cfg.to) ? Math.max(cfg.to, from) : Math.max(end, from);
+  const hours = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const opt = sel => Array.from({ length: 24 }, (_, h) => '<option value="' + h + '"' + (h === sel ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('');
+  const rng = String(from).padStart(2, '0') + ':00 a ' + String(to).padStart(2, '0') + ':59';
   const val = (p, v) => v > 0 ? nf.format(Math.round(p / v)) : '—';
   const row = (label, ser, k, gen) => {
     const P = sum(hours, h => Number(ser?.[h]) || 0), V = sum(hours, h => Number(vh[h]?.[k]) || 0);
     return '<tr' + (gen ? ' class="spr-general"' : '') + '><th>' + label + '</th>' + hours.map(h => '<td>' + val(Number(ser?.[h]) || 0, Number(vh[h]?.[k]) || 0) + '</td>').join('') + '<td class="matrix-total">' + val(P, V) + '</td></tr>';
   };
   const now = new Date().toLocaleTimeString('es-AR', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
-  return '<section class="lv-veh lv-sprm"><div class="lv-sprm-scroll"><div class="lv-sprm-box" id="lvSprBox"><div class="lv-sprm-title" title="EasyDocking en vivo. Piezas ÷ vehículos de cada hora; TOTAL = piezas del rango ÷ vehículos del rango. Camioneta incluye MELI.">SPR por hora · pza/veh · ' + now + '</div><table><thead><tr><th>Vehículo</th>' +
+  return '<section class="lv-veh lv-sprm"><div class="lv-cortes-filter"><label>Desde <select id="lvSprFrom">' + opt(from) + '</select></label><label>Hasta <select id="lvSprTo">' + opt(to) + '</select></label>' + (okH(cfg.from) || okH(cfg.to) ? '<button type="button" class="smallbtn ghost" id="lvSprReset">Restablecer</button>' : '') + '<span class="muted lv-spr-hint">La tabla y la imagen copiada muestran ' + rng + '</span></div><div class="lv-sprm-scroll"><div class="lv-sprm-box" id="lvSprBox"><div class="lv-sprm-title" title="EasyDocking en vivo. Piezas ÷ vehículos de cada hora; TOTAL = piezas del rango ÷ vehículos del rango. Camioneta incluye MELI.">SPR por hora · pza/veh · ' + rng + ' · ' + now + '</div><table><thead><tr><th>Vehículo</th>' +
     hours.map(h => '<th>' + String(h).padStart(2, '0') + '</th>').join('') + '<th>TOTAL</th></tr></thead><tbody>' +
     row('Chasis', pk.chasis, 'chasis') + row('Camioneta', pk.camioneta, 'camioneta') + row('Semi', pk.semi, 'semi') + row('Total general', all, 'veh', true) +
     '</tbody></table></div></div>' +
@@ -1217,9 +1223,9 @@ function audPieCanvas() {
   txt('Desvíos de auditoría · ' + SC.aud, 30, 40, { size: 26 }); txt(title + ' · Google Sheets', 30, 70, { size: 14, w: 'normal', color: '#9aaecb' });
   g.fillStyle = '#2b3d55'; g.fillRect(30, 90, W - 60, 1);
   // KPIs
-  const kp = [['HUs AUDITADAS', N(r.hus)], ['BIPEADO AUDITADO', N(r.bip)], ['% AUDITADO S/ INHUB', P(r.pAud)], ['TOTAL DESVÍOS', N(des)], ['% DESVÍO S/ BIPEADO', P(pDesBip), true]];
+  const kp = [['HUs AUDITADAS', N(r.hus)], ['BIPEADO AUDITADO', N(r.bip)], ['% AUDITADO S/ INHUB', P(r.pAud), false, 'inhub ' + (r.inhub == null ? '—' : N(r.inhub))], ['TOTAL DESVÍOS', N(des)], ['% DESVÍO S/ BIPEADO', P(pDesBip), true]];
   const kw = (W - 60 - 4 * 12) / 5;
-  kp.forEach(([l, val, main], i) => { const x = 30 + i * (kw + 12); rr(x, 106, kw, 78, 10, '#17243a', main ? '#ffd400' : '#33465f', main ? 2.5 : 1.2); txt(l, x + kw / 2, 128, { size: 11.5, color: '#92a8c5', align: 'center' }); txt(val, x + kw / 2, 160, { size: main ? 30 : 27, color: main ? '#ffd400' : '#fff', align: 'center' }); });
+  kp.forEach(([l, val, main, ref], i) => { const x = 30 + i * (kw + 12); rr(x, 106, kw, 78, 10, '#17243a', main ? '#ffd400' : '#33465f', main ? 2.5 : 1.2); txt(l, x + kw / 2, 128, { size: 11.5, color: '#92a8c5', align: 'center' }); txt(val, x + kw / 2, ref ? 154 : 160, { size: main ? 30 : 27, color: main ? '#ffd400' : '#fff', align: 'center' }); if (ref) txt(ref, x + kw / 2, 176, { size: 12, w: 'normal', color: '#9aaecb', align: 'center' }); });
   // torta
   const cx = 292, cy = 362, R = 120, Ri = 64;
   g.beginPath(); g.arc(cx, cy, R + 7, 0, Math.PI * 2); g.fillStyle = '#243752'; g.fill();
@@ -1266,7 +1272,7 @@ function paintAudPie() {
   const opt = (val, l) => '<option value="' + val + '"' + (val === day ? ' selected' : '') + '>' + l + '</option>';
   return '<section class="lv-audpie-wrap"><div class="lv-cortes-filter" data-snap-hide><label>Día <select id="lvAudPieDay">' + v.rows.map(x => opt(x.d, dmy(x.d))).join('') + opt('*', 'Período (' + (live.audDays ? 'últ. ' + live.audDays : 'todos') + ')') + '</select></label></div>' +
     '<div class="lv-audpie" id="lvAudPie"><div class="lv-audpie-head"><div><h3>Desvíos de auditoría · ' + SC.aud + '</h3><p>' + title + ' · Google Sheets</p></div></div>' +
-    '<div class="lv-audpie-kpis"><div><span>HUs auditadas</span><b>' + N(r.hus) + '</b></div><div><span>Bipeado auditado</span><b>' + N(r.bip) + '</b></div><div><span>% auditado s/ inhub</span><b>' + P(r.pAud) + '</b></div><div><span>Total desvíos</span><b>' + N(des) + '</b></div><div class="lv-audpie-main ' + (des ? 'bad' : 'ok') + '"><span>% desvío s/ bipeado</span><b>' + P(pDesBip) + '</b></div></div>' +
+    '<div class="lv-audpie-kpis"><div><span>HUs auditadas</span><b>' + N(r.hus) + '</b></div><div><span>Bipeado auditado</span><b>' + N(r.bip) + '</b></div><div><span>% auditado s/ inhub</span><b>' + P(r.pAud) + '</b><small class="lv-audpie-ref">inhub ' + (r.inhub == null ? '—' : N(r.inhub)) + '</small></div><div><span>Total desvíos</span><b>' + N(des) + '</b></div><div class="lv-audpie-main ' + (des ? 'bad' : 'ok') + '"><span>% desvío s/ bipeado</span><b>' + P(pDesBip) + '</b></div></div>' +
     '<div class="lv-audpie-body"><div class="lv-audpie-chart"><div class="lv-audpie-pie" style="background:conic-gradient(' + grad + ')"><div>' + N(des) + '<small>desvíos</small></div></div>' + audPieLabels(items, des) + '</div><div class="lv-audpie-cards">' +
     items.map(x => '<div class="lv-audpie-card" style="--c:' + x.c + '"><div class="t"><b><i></i>' + x.l + '</b><span class="q">' + N(x.n) + '</span></div><div class="s"><span><b>' + P(des ? 100 * x.n / des : 0) + '</b> de desvíos</span><span><b>' + P(r.bip ? 100 * x.n / r.bip : null) + '</b> s/ bipeado</span></div></div>').join('') +
     '</div></div><div class="lv-audpie-foot">TOTAL · ' + N(des) + ' desvíos sobre ' + N(r.bip) + ' bipeados auditados = ' + P(pDesBip) + '</div></div>' +
@@ -1477,6 +1483,10 @@ function paint() {
   const cl = $('lvCmpClear'); if (cl) cl.onclick = () => { if (confirm('¿Borrar la bitácora de este día operativo?')) { cmpSave([]); paint(); } };
   rootEl().querySelectorAll('[data-cmp-del]').forEach(b => b.onclick = () => { const r = cmpRows(); r.splice(Number(b.dataset.cmpDel), 1); cmpSave(r); paint(); });
   const cpS = $('lvCopySpr'); if (cpS) cpS.onclick = () => copyElementImage($('lvSprBox'), $('lvCopySprMsg'), 'spr_en_vivo');
+  const sf1 = $('lvSprFrom'), sf2 = $('lvSprTo');
+  if (sf1) sf1.onchange = () => { lsSet(LS.spr, { ...(lsGet(LS.spr, {}) || {}), from: Number(sf1.value) }); setTimeout(paint, 0); };
+  if (sf2) sf2.onchange = () => { lsSet(LS.spr, { ...(lsGet(LS.spr, {}) || {}), to: Number(sf2.value) }); setTimeout(paint, 0); };
+  const sfr = $('lvSprReset'); if (sfr) sfr.onclick = () => { lsSet(LS.spr, {}); paint(); };
   const cf1 = $('lvCortesFrom'), cf2 = $('lvCortesTo');
   if (cf1) cf1.onchange = () => { lsSet(LS.cortes, { ...(lsGet(LS.cortes, {}) || {}), from: Number(cf1.value) }); setTimeout(paint, 0); };
   if (cf2) cf2.onchange = () => { lsSet(LS.cortes, { ...(lsGet(LS.cortes, {}) || {}), to: Number(cf2.value) }); setTimeout(paint, 0); };
