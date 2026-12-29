@@ -175,7 +175,7 @@ MELI AIR EN VIVO (PESTAÑA PRIVADA)
 
 ECHEVERRÍA · MONITOR EN VIVO
 - Pestaña nueva, igual a la de Soldati y con las mismas métricas: FOS del centro ARXBA3, EasyDocking
-  de Echeverría (server4.easydocking.ar/meliecheverria), proyectado de la columna Echeverría de
+  de Echeverría, proyectado de la columna Echeverría de
   «Volúmenes», plan de vehículos de «curba de arribos Echeverria» y CSV de TMS de Echeverría.
 - Auditorías de Echeverría: renglones con Site = EEV o con un auditor que diga «eev» o «echeverr».
   (Soldati sigue siendo Site = CIU sin esos auditores.)
@@ -223,7 +223,7 @@ EARLIES PENDIENTES DEL FOS (AUTOMÁTICO, 1.7.0)
 
 EARLIES CON HU (1.8.0)
 - Los earlies automáticos del FOS ahora incluyen los que ya tienen HU (abierta, cerrada o despachada):
-  para cada zona y CPT con piezas en HU se pide la lista de HUs del FOS (/api/monitor/hu/facility) y las
+  para cada zona y CPT con piezas en HU se pide la lista de HUs del FOS y las
   HUs con último movimiento anterior a la hora de inicio del día operativo cuentan como earlies con todas
   sus piezas (p. ej. una HU SENT del 22/12 con 7 piezas que el FOS de hoy sigue contando).
 - Con esto los earlies salen completos del FOS, sin TMS. Si además cargás un TMS, los de días anteriores
