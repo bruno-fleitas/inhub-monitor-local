@@ -249,3 +249,6 @@ PESTAÑAS CON CSV EN FORMATO OCASA (1.9.0)
 
 1.9.1
 - Control HU e Inhub de las pestañas con CSV: el formato OCASA quedó más chico (no ocupa toda la pantalla).
+
+1.9.2
+- Todo más chico: Control HU e Inhub con CSV al 62 %, y todos los cuadros del monitor en vivo (Soldati y Echeverría) al 75 %.
