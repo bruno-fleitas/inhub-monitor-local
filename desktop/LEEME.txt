@@ -238,3 +238,11 @@ EARLIES CON HU (1.8.0)
   zona y CPT) y lo del archivo se descuenta una sola vez por zona. Los earlies cuentan solo de los días
   tildados. El ajuste avisa si el total del FOS tiene piezas sin zona/CPT en el detalle.
 
+PESTAÑAS CON CSV EN FORMATO OCASA (1.9.0)
+- Control HU · Soldati / Echeverría (con el CSV del TMS): el resumen, MELI Air y la tabla por CPT tienen el
+  mismo formato que el monitor en vivo (cuadritos, totales en amarillo, % en verde/rojo), con «Verde desde»,
+  «% grande verde desde» y «📋 Copiar imagen» (la misma imagen que el monitor en vivo). Los usuarios activos
+  salen del CSV cargado (se pueden tocar para ver la lista).
+- Resumen Inhub · Descarga: mismo cuadro «Últ. Actualización · OCASA» del monitor en vivo, con
+  «📋 Copiar imagen» y «Copiar texto». Los datos salen de los CSV cargados (no es en vivo).
+

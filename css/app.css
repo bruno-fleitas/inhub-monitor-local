@@ -1362,3 +1362,4 @@ body.nav-collapsed.nav-peek .sidebar{transform:none;box-shadow:6px 0 24px #0005}
 .ma-hu{margin-top:12px;background:#0b1322;border:2px solid #7c3aed;border-radius:14px;padding:10px 12px}
 .ma-hu-t{color:#c4b5fd;font-weight:800;font-size:13px;margin-bottom:6px}
 .ma-kpis-hu{margin:0;grid-template-columns:repeat(5,1fr)}
+.lv-top.lv-top-csv{display:block;margin:0 0 12px}
