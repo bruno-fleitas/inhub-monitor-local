@@ -1448,3 +1448,8 @@ section[id^="view-live"] #lvData{zoom:.75}
 .ma-q-up{fill:#ef4444;stroke:#fff;stroke-width:1.5}.ma-q-dn{fill:#22c55e;stroke:#fff;stroke-width:1.5}
 .ma-help{color:#9fb3cf;font-size:12px;margin:6px 0 0}
 .ma-legend i.lg-arr{background:#60a5fa;opacity:.6}.ma-legend i.lg-ok{background:#22c55e}.ma-legend i.lg-bad{background:#ef4444}
+.vm-box tr.vm-air td{background:#2e1065;color:#ddd6fe}
+/* Mix · Voluminosos más compacto + imagen */
+#view-mix #mixView{zoom:.8}
+.mix-snap{background:#fff;border-radius:10px;padding:6px 4px}
+.mix-snap-t{font-weight:900;color:#10233f;text-align:center;font-size:16px;margin:0 0 8px}

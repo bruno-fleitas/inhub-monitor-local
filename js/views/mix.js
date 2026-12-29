@@ -1,6 +1,7 @@
 import { $ } from '../core/dom.js';
 import { nf, pf, pct, esc } from '../core/formatters.js';
 import { state, names } from '../core/state.js';
+import { copyElementImage } from '../ui/snapshot.js';
 
 export function pieCard(title, items) {
   const total = items.reduce((s, x) => s + Math.max(0, x[1]), 0);
@@ -55,18 +56,20 @@ export function mix() {
         <label>Tomar ingresos desde <select data-mix-start="${site}">${opts}</select></label>
         <span class="muted">Hasta 23:59 · Base: ${nf.format(total.tot)} paquetes TMS</span>
       </div>
-      <div class="kpi-grid">
+      <div class="mix-snap" id="mixSnap-${site}"><div class="mix-snap-t">Mix · Voluminosos · ${names[site]} · desde ${String(start).padStart(2, '0')}:00</div><div class="kpi-grid">
         <div class="kpi"><span>Voluminoso con Bigger + SuperBigger</span><b>${nf.format(total.vol)}</b><small>${pf.format(pct(total.vol, total.tot))}% del total</small></div>
         <div class="kpi"><span>Voluminoso sin Bigger / SuperBigger</span><b>${nf.format(pure)}</b><small>${pf.format(pct(pure, total.tot))}% del total</small></div>
         <div class="kpi"><span>Bigger</span><b>${nf.format(total.big)}</b><small>${pf.format(pct(total.big, total.tot))}% del total</small></div>
         <div class="kpi"><span>SuperBigger</span><b>${nf.format(total.sb)}</b><small>${pf.format(pct(total.sb, total.tot))}% del total</small></div>
       </div>
       ${pieCard('Mix de paquetes · desde ' + String(start).padStart(2, '0') + ':00', [['Paquetería', packages], ['Voluminoso', pure], ['Bigger', total.big], ['SuperBigger', total.sb]])}
-      <div class="scroll mix-hourly"><table><tr><th>Hora</th><th>Vol.</th><th>Total</th><th>% hora</th><th>% acum.</th><th>Bigger</th><th>SuperBigger</th></tr>${rows}<tr class="mix-total"><td>Total</td><td>${nf.format(pure)}</td><td>${nf.format(total.tot)}</td><td>${pf.format(pct(pure, total.tot))}%</td><td>${pf.format(pct(pure, total.tot))}%</td><td>${nf.format(total.big)}</td><td>${nf.format(total.sb)}</td></tr></table></div>
+      <div class="scroll mix-hourly"><table><tr><th>Hora</th><th>Vol.</th><th>Total</th><th>% hora</th><th>% acum.</th><th>Bigger</th><th>SuperBigger</th></tr>${rows}<tr class="mix-total"><td>Total</td><td>${nf.format(pure)}</td><td>${nf.format(total.tot)}</td><td>${pf.format(pct(pure, total.tot))}%</td><td>${pf.format(pct(pure, total.tot))}%</td><td>${nf.format(total.big)}</td><td>${nf.format(total.sb)}</td></tr></table></div></div>
+      <div class="vm-actions"><button type="button" class="smallbtn primary" data-mixcopy="${site}">📋 Copiar imagen</button><span class="muted" id="mixCopyMsg-${site}"></span></div>
       <p class="muted">Los porcentajes usan siempre como denominador el total de paquetes del período. Las cuatro categorías del gráfico son excluyentes. La categoría «Voluminoso con B/SB» es un subtotal informativo y no se suma nuevamente al Mix.</p>
     </article>`;
   }
   container.innerHTML = html || '<article class="card empty">Sin TMS.</article>';
+  container.querySelectorAll('[data-mixcopy]').forEach(b => b.addEventListener('click', () => copyElementImage($('mixSnap-' + b.dataset.mixcopy), $('mixCopyMsg-' + b.dataset.mixcopy), 'mix_voluminosos_' + b.dataset.mixcopy)));
   container.querySelectorAll('[data-mix-start]').forEach(select => select.addEventListener('change', () => {
     starts[select.dataset.mixStart] = Number(select.value);
     mix();

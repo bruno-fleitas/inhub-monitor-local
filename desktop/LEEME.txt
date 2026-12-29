@@ -272,3 +272,7 @@ PESTAÑAS CON CSV EN FORMATO OCASA (1.9.0)
   «objetivo a esta hora» y si vamos adelantados o atrasados), 4 números grandes y el resto chiquito.
   Gráficos nuevos: «¿Llegamos al objetivo cada hora?» (verde llegó, rojo no) y «Pendiente sin HU al
   cierre de cada hora» (si sube, se está acumulando).
+
+1.10.1
+- Mix · Voluminosos: más chico y con «📋 Copiar imagen» (cuadritos, torta y tabla por hora).
+- Monitor de voluminosos: fila «MELI Air aparte» y, abajo, voluminoso + MELI Air para comparar con Mix · Voluminosos (la diferencia entre los dos es MELI Air).

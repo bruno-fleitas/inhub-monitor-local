@@ -24,7 +24,7 @@ import { copyElementImage, copyCanvasImage } from '../ui/snapshot.js';
 import { drawHuCanvas, drawSpeedCanvas } from '../ui/huCanvas.js?v=hucanvas-1';
 import { vehiclePlan, vehicleBoxData, vehicleBoxHtml } from './planVsReal.js';
 import { pieCard } from './mix.js';
-import { volPanelHtml } from './voluminoso.js?v=vol-1';
+import { volPanelHtml } from './voluminoso.js?v=vol-2';
 import { masters } from '../core/config.js';
 
 // Un mismo archivo para los dos monitores en vivo: se importa con «&site=echeverria» para Echeverría
