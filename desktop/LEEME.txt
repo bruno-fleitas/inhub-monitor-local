@@ -276,3 +276,7 @@ PESTAÑAS CON CSV EN FORMATO OCASA (1.9.0)
 1.10.1
 - Mix · Voluminosos: más chico y con «📋 Copiar imagen» (cuadritos, torta y tabla por hora).
 - Monitor de voluminosos: fila «MELI Air aparte» y, abajo, voluminoso + MELI Air para comparar con Mix · Voluminosos (la diferencia entre los dos es MELI Air).
+
+1.10.2
+- Monitor de voluminosos: «🟩 Cuándo se pinta verde el % avance». Un valor general (total, tipo y ola) y uno por CPT (pinta el CPT y sus SubCA). Vacío = usa el general; el general vacío usa el «Obj. cierre CPT» del Control HU. Queda guardado en la compu.
+- Copiar imagen de cada parte: monitor entero, Resumen (voluminoso / procesado / pendiente / %), Por tipo, Por ola y Por CPT (botones abajo y 📋 chico en cada cuadro, que no sale en la imagen).
